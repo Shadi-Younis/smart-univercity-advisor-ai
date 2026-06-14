@@ -1,0 +1,63 @@
+from typing import Any
+
+from app.database.connection import get_connection
+
+
+class StudentRepository:
+    def find_by_id(self, student_id: int) -> dict[str, Any] | None:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        id,
+                        user_id,
+                        student_number,
+                        department,
+                        year_level,
+                        current_gpa,
+                        max_weekly_credits
+                    FROM students
+                    WHERE id = %s
+                    """,
+                    (student_id,),
+                )
+                row = cursor.fetchone()
+
+        return dict(row) if row else None
+
+    def get_academic_summary_data(self, student_id: int) -> dict[str, Any] | None:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        s.id AS student_id,
+                        s.current_gpa,
+                        COUNT(e.id) FILTER (
+                            WHERE e.status = 'completed' AND g.passed = true
+                        ) AS completed_courses_count,
+                        COUNT(e.id) FILTER (
+                            WHERE e.status = 'active'
+                        ) AS active_courses_count,
+                        COUNT(e.id) FILTER (
+                            WHERE e.status = 'completed' AND g.passed = false
+                        ) AS failed_courses_count,
+                        COALESCE(
+                            SUM(c.credits) FILTER (
+                                WHERE e.status = 'completed' AND g.passed = true
+                            ),
+                            0
+                        ) AS completed_credits
+                    FROM students s
+                    LEFT JOIN enrollments e ON e.student_id = s.id
+                    LEFT JOIN grades g ON g.enrollment_id = e.id
+                    LEFT JOIN courses c ON c.id = e.course_id
+                    WHERE s.id = %s
+                    GROUP BY s.id, s.current_gpa
+                    """,
+                    (student_id,),
+                )
+                row = cursor.fetchone()
+
+        return dict(row) if row else None

@@ -1,0 +1,360 @@
+from decimal import Decimal
+from typing import Any
+
+from app.repositories.course_repository import CourseRepository
+from app.repositories.enrollment_repository import EnrollmentRepository
+from app.repositories.student_repository import StudentRepository
+from app.repositories.user_repository import UserRepository
+
+
+class StudentService:
+    def __init__(
+        self,
+        student_repository: StudentRepository | None = None,
+        user_repository: UserRepository | None = None,
+        enrollment_repository: EnrollmentRepository | None = None,
+        course_repository: CourseRepository | None = None,
+    ) -> None:
+        self.student_repository = student_repository or StudentRepository()
+        self.user_repository = user_repository or UserRepository()
+        self.enrollment_repository = enrollment_repository or EnrollmentRepository()
+        self.course_repository = course_repository or CourseRepository()
+
+    def get_student_profile(self, student_id: int) -> dict[str, Any] | None:
+        student = self.student_repository.find_by_id(student_id)
+        if not student:
+            return None
+
+        user = self.user_repository.find_by_id(student["user_id"])
+        if not user:
+            return None
+
+        return {
+            "student_id": student["id"],
+            "user_id": user["id"],
+            "name": user["name"],
+            "email": user["email"],
+            "student_number": student["student_number"],
+            "department": student["department"],
+            "year_level": student["year_level"],
+            "current_gpa": self._to_float(student["current_gpa"]),
+            "max_weekly_credits": student["max_weekly_credits"],
+        }
+
+    def get_academic_summary(self, student_id: int) -> dict[str, Any] | None:
+        summary = self.student_repository.get_academic_summary_data(student_id)
+        if not summary:
+            return None
+
+        return {
+            "student_id": summary["student_id"],
+            "completed_courses_count": summary["completed_courses_count"],
+            "active_courses_count": summary["active_courses_count"],
+            "failed_courses_count": summary["failed_courses_count"],
+            "completed_credits": summary["completed_credits"],
+            "current_gpa": self._to_float(summary["current_gpa"]),
+        }
+
+    def get_available_courses(self, student_id: int) -> list[dict[str, Any]] | None:
+        if not self.student_repository.find_by_id(student_id):
+            return None
+
+        completed_courses = self.enrollment_repository.get_completed_courses(student_id)
+        active_courses = self.enrollment_repository.get_active_courses(student_id)
+        all_courses = self.course_repository.get_all_courses()
+
+        completed_grades_by_course_id = {
+            course["course_id"]: course["grade"] for course in completed_courses
+        }
+        completed_course_ids = set(completed_grades_by_course_id)
+        active_course_ids = {course["course_id"] for course in active_courses}
+
+        available_courses = []
+        for course in all_courses:
+            if course["id"] in completed_course_ids or course["id"] in active_course_ids:
+                continue
+
+            prerequisites = self.course_repository.get_prerequisites(course["id"])
+            if self._prerequisites_satisfied(prerequisites, completed_grades_by_course_id):
+                available_courses.append(
+                    {
+                        "id": course["id"],
+                        "code": course["code"],
+                        "name": course["name"],
+                        "credits": course["credits"],
+                        "difficulty_level": course["difficulty_level"],
+                        "estimated_weekly_hours": course["estimated_weekly_hours"],
+                    }
+                )
+
+        return available_courses
+
+    def get_course_recommendations(
+        self,
+        student_id: int,
+        data: dict[str, Any],
+    ) -> tuple[dict[str, Any], int]:
+        student = self.student_repository.find_by_id(student_id)
+        if not student:
+            return {"error": "Student not found"}, 404
+
+        preferred_difficulty = data.get("preferred_difficulty")
+        if preferred_difficulty:
+            preferred_difficulty = str(preferred_difficulty).strip()
+            if preferred_difficulty not in {"easy", "medium", "hard"}:
+                return {
+                    "error": "preferred_difficulty must be one of: easy, medium, hard"
+                }, 400
+
+        max_recommendations = data.get("max_recommendations", 3)
+        try:
+            max_recommendations = int(max_recommendations)
+        except (TypeError, ValueError):
+            return {"error": "max_recommendations must be an integer"}, 400
+
+        available_courses = self.get_available_courses(student_id)
+        if available_courses is None:
+            return {"error": "Student not found"}, 404
+
+        current_gpa = self._to_float(student["current_gpa"])
+        ranked_courses = sorted(
+            available_courses,
+            key=lambda course: self._recommendation_score(
+                course,
+                current_gpa,
+                preferred_difficulty,
+            ),
+            reverse=True,
+        )
+
+        recommendations = [
+            {
+                "id": course["id"],
+                "code": course["code"],
+                "name": course["name"],
+                "credits": course["credits"],
+                "difficulty_level": course["difficulty_level"],
+                "reason": (
+                    "Recommended because it matches your academic level and "
+                    "prerequisites are satisfied."
+                ),
+            }
+            for course in ranked_courses[:max_recommendations]
+        ]
+
+        return {
+            "student_id": student_id,
+            "recommendations": recommendations,
+        }, 200
+
+    def build_semester_plan(
+        self,
+        student_id: int,
+        data: dict[str, Any],
+    ) -> tuple[dict[str, Any], int]:
+        student = self.student_repository.find_by_id(student_id)
+        if not student:
+            return {"error": "Student not found"}, 404
+
+        max_credits = data.get("max_credits", student["max_weekly_credits"])
+        try:
+            max_credits = int(max_credits)
+        except (TypeError, ValueError):
+            return {"error": "max_credits must be an integer"}, 400
+
+        preferred_difficulty = data.get("preferred_difficulty")
+        if preferred_difficulty:
+            preferred_difficulty = str(preferred_difficulty).strip()
+            if preferred_difficulty not in {"easy", "medium", "hard"}:
+                return {
+                    "error": "preferred_difficulty must be one of: easy, medium, hard"
+                }, 400
+
+        available_courses = self.get_available_courses(student_id)
+        if available_courses is None:
+            return {"error": "Student not found"}, 404
+
+        ranked_courses = sorted(
+            available_courses,
+            key=lambda course: (
+                course["difficulty_level"] == preferred_difficulty,
+                -course["credits"],
+            ),
+            reverse=True,
+        )
+
+        selected_courses = []
+        total_credits = 0
+        estimated_weekly_hours = 0
+        for course in ranked_courses:
+            if total_credits + course["credits"] > max_credits:
+                continue
+
+            total_credits += course["credits"]
+            estimated_weekly_hours += course["estimated_weekly_hours"]
+            selected_courses.append(
+                {
+                    "id": course["id"],
+                    "code": course["code"],
+                    "name": course["name"],
+                    "credits": course["credits"],
+                    "difficulty_level": course["difficulty_level"],
+                    "estimated_weekly_hours": course["estimated_weekly_hours"],
+                    "reason": (
+                        "Selected because it is available and fits within the "
+                        "credit limit."
+                    ),
+                }
+            )
+
+        return {
+            "student_id": student_id,
+            "max_credits": max_credits,
+            "total_credits": total_credits,
+            "estimated_weekly_hours": estimated_weekly_hours,
+            "courses": selected_courses,
+        }, 200
+
+    def analyze_risk(
+        self,
+        student_id: int,
+        data: dict[str, Any],
+    ) -> tuple[dict[str, Any], int]:
+        student = self.student_repository.find_by_id(student_id)
+        if not student:
+            return {"error": "Student not found"}, 404
+
+        if "course_ids" not in data:
+            return {"error": "course_ids is required"}, 400
+
+        course_ids = data["course_ids"]
+        if not isinstance(course_ids, list) or not course_ids:
+            return {"error": "course_ids must be a non-empty list"}, 400
+
+        if not all(isinstance(course_id, int) for course_id in course_ids):
+            return {"error": "course_ids must contain only integers"}, 400
+
+        courses = []
+        for course_id in course_ids:
+            course = self.course_repository.find_by_id(course_id)
+            if course is None:
+                return {"error": "One or more course_ids were not found"}, 400
+            courses.append(course)
+
+        total_credits = sum(course["credits"] for course in courses)
+        estimated_weekly_hours = sum(
+            course["estimated_weekly_hours"] for course in courses
+        )
+        hard_courses_count = sum(
+            1 for course in courses if course["difficulty_level"] == "hard"
+        )
+
+        risk_score = 0
+        reasons: list[str] = []
+        recommendations: list[str] = []
+        current_gpa = self._to_float(student["current_gpa"])
+
+        if current_gpa < 60:
+            risk_score += 2
+            reasons.append("The student's GPA is below 60.")
+            recommendations.append(
+                "Consider reducing the course load and focusing on GPA recovery."
+            )
+        elif current_gpa < 70:
+            risk_score += 1
+            reasons.append("The student's GPA is below 70.")
+            recommendations.append(
+                "Consider selecting easier courses or reducing total credits."
+            )
+
+        if total_credits > student["max_weekly_credits"]:
+            risk_score += 1
+            reasons.append(
+                "The selected courses exceed the student's maximum weekly credits."
+            )
+            recommendations.append(
+                "Reduce the plan to fit within the student's credit limit."
+            )
+
+        if estimated_weekly_hours > 30:
+            risk_score += 1
+            reasons.append(
+                "The selected courses require more than 30 estimated weekly hours."
+            )
+            recommendations.append(
+                "Consider replacing a high-workload course with a lighter course."
+            )
+
+        if hard_courses_count >= 3:
+            risk_score += 2
+            reasons.append("The plan includes 3 or more hard courses.")
+            recommendations.append(
+                "Consider replacing at least one hard course with a medium difficulty course."
+            )
+        elif hard_courses_count >= 2:
+            risk_score += 1
+            reasons.append("The plan includes 2 hard courses.")
+            recommendations.append(
+                "Consider replacing one hard course with a medium difficulty course."
+            )
+
+        if risk_score >= 3:
+            risk_level = "High"
+        elif risk_score >= 1:
+            risk_level = "Medium"
+        else:
+            risk_level = "Low"
+            reasons.append("The selected course load appears manageable.")
+            recommendations.append("Maintain steady study habits and monitor workload.")
+
+        return {
+            "student_id": student_id,
+            "risk_level": risk_level,
+            "total_credits": total_credits,
+            "estimated_weekly_hours": estimated_weekly_hours,
+            "hard_courses_count": hard_courses_count,
+            "reasons": reasons,
+            "recommendations": recommendations,
+        }, 200
+
+    def _recommendation_score(
+        self,
+        course: dict[str, Any],
+        current_gpa: float,
+        preferred_difficulty: str | None,
+    ) -> float:
+        score = 0.0
+        difficulty = course["difficulty_level"]
+
+        if preferred_difficulty and difficulty == preferred_difficulty:
+            score += 30
+
+        if current_gpa < 70:
+            score += {"easy": 25, "medium": 15, "hard": 0}[difficulty]
+        elif current_gpa <= 85:
+            score += {"easy": 10, "medium": 25, "hard": 15}[difficulty]
+        else:
+            score += {"easy": 10, "medium": 20, "hard": 25}[difficulty]
+
+        score += max(0, 10 - course["credits"])
+        return score
+
+    def _prerequisites_satisfied(
+        self,
+        prerequisites: list[dict[str, Any]],
+        completed_grades_by_course_id: dict[int, Any],
+    ) -> bool:
+        for prerequisite in prerequisites:
+            grade = completed_grades_by_course_id.get(
+                prerequisite["prerequisite_course_id"]
+            )
+            if grade is None or grade < prerequisite["minimum_grade"]:
+                return False
+
+        return True
+
+    @staticmethod
+    def _to_float(value: Any) -> float:
+        if isinstance(value, Decimal):
+            return float(value)
+        return value
