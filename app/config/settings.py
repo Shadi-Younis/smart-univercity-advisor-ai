@@ -20,3 +20,25 @@ def get_database_url() -> str:
         raise RuntimeError("DATABASE_URL must include a host and database name")
 
     return database_url
+
+
+def get_gemini_api_key() -> str:
+    """Return the configured Gemini API key."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY environment variable is required")
+
+    placeholders = {"your_gemini_api_key_here", "PASTE_REAL_GEMINI_API_KEY_HERE"}
+    if api_key in placeholders:
+        raise RuntimeError("GEMINI_API_KEY environment variable contains a placeholder")
+
+    return api_key
+
+
+def get_gemini_model() -> str:
+    """Return the explicitly configured Gemini model name."""
+    model = os.getenv("GEMINI_MODEL", "").strip()
+    if not model:
+        raise RuntimeError("GEMINI_MODEL environment variable is required")
+
+    return model
