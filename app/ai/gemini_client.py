@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from app.config.settings import get_gemini_api_key, get_gemini_model
 
 
@@ -56,3 +58,53 @@ class GeminiClient:
             raise RuntimeError("Gemini returned an empty response")
 
         return text.strip()
+
+    def generate_with_tools(
+        self,
+        contents: list[Any],
+        tools: list[dict[str, Any]],
+        system_instruction: str | None = None,
+    ) -> Any:
+        """Send one turn of a multi-turn, tool-enabled conversation.
+
+        Returns the raw SDK response object unchanged so the caller can
+        inspect ``.function_calls`` / ``.text`` / ``.candidates`` itself.
+        """
+        if not isinstance(contents, list):
+            raise TypeError("contents must be a list")
+        if not contents:
+            raise ValueError("contents must not be empty")
+
+        if not isinstance(tools, list):
+            raise TypeError("tools must be a list")
+        if not tools:
+            raise ValueError("tools must not be empty")
+
+        if system_instruction is not None and not isinstance(system_instruction, str):
+            raise TypeError("system_instruction must be a string")
+
+        from google.genai import types
+
+        function_declarations = [
+            types.FunctionDeclaration(
+                name=tool["name"],
+                description=tool.get("description", ""),
+                parameters_json_schema=tool["parameters"],
+            )
+            for tool in tools
+        ]
+
+        config_kwargs: dict[str, Any] = {
+            "tools": [types.Tool(function_declarations=function_declarations)],
+            "automatic_function_calling": types.AutomaticFunctionCallingConfig(
+                disable=True
+            ),
+        }
+        if system_instruction:
+            config_kwargs["system_instruction"] = system_instruction
+
+        return self._client.models.generate_content(
+            model=self._model,
+            contents=contents,
+            config=types.GenerateContentConfig(**config_kwargs),
+        )

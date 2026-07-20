@@ -2,8 +2,27 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
+from typing import Any
+
+from google.genai import types
 
 from app.ai.gemini_client import GeminiClient
+
+TOOL_DECLARATION = {
+    "name": "get_student_profile",
+    "description": "Return the academic profile of a student.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "student_id": {
+                "type": "integer",
+                "description": "The database ID of the student.",
+            }
+        },
+        "required": ["student_id"],
+        "additionalProperties": False,
+    },
+}
 
 
 class FakeModels:
@@ -95,6 +114,104 @@ class GeminiClientTests(unittest.TestCase):
             client.generate_text("Test prompt")
 
         self.assertIs(raised.exception, sdk_error)
+
+
+class FakeModelsForTools:
+    def __init__(self, response: object | None = None) -> None:
+        self.response = response or SimpleNamespace(
+            text="OK", function_calls=None, candidates=[]
+        )
+        self.calls: list[dict[str, Any]] = []
+
+    def generate_content(self, *, model: str, contents: list, config: object) -> object:
+        self.calls.append({"model": model, "contents": contents, "config": config})
+        return self.response
+
+
+class FakeSdkClientForTools:
+    def __init__(self, response: object | None = None) -> None:
+        self.models = FakeModelsForTools(response)
+
+
+class GeminiClientGenerateWithToolsTests(unittest.TestCase):
+    @staticmethod
+    def make_client(
+        response: object | None = None,
+    ) -> tuple[GeminiClient, FakeSdkClientForTools]:
+        sdk_client = FakeSdkClientForTools(response)
+        client = GeminiClient(
+            api_key="test-api-key",
+            model="test-model",
+            sdk_client=sdk_client,
+        )
+        return client, sdk_client
+
+    @staticmethod
+    def make_contents() -> list:
+        return [types.Content(role="user", parts=[types.Part.from_text(text="hi")])]
+
+    def test_tool_declarations_are_attached_to_the_request(self) -> None:
+        client, sdk_client = self.make_client()
+
+        client.generate_with_tools(self.make_contents(), [TOOL_DECLARATION])
+
+        config = sdk_client.models.calls[0]["config"]
+        function_declarations = config.tools[0].function_declarations
+        self.assertEqual(len(function_declarations), 1)
+        self.assertEqual(function_declarations[0].name, "get_student_profile")
+        self.assertEqual(
+            function_declarations[0].parameters_json_schema,
+            TOOL_DECLARATION["parameters"],
+        )
+
+    def test_automatic_function_calling_is_disabled(self) -> None:
+        client, sdk_client = self.make_client()
+
+        client.generate_with_tools(self.make_contents(), [TOOL_DECLARATION])
+
+        config = sdk_client.models.calls[0]["config"]
+        self.assertIs(config.automatic_function_calling.disable, True)
+
+    def test_system_instruction_is_forwarded(self) -> None:
+        client, sdk_client = self.make_client()
+
+        client.generate_with_tools(
+            self.make_contents(),
+            [TOOL_DECLARATION],
+            system_instruction="Be concise.",
+        )
+
+        config = sdk_client.models.calls[0]["config"]
+        self.assertEqual(config.system_instruction, "Be concise.")
+
+    def test_empty_contents_raises_value_error(self) -> None:
+        client, sdk_client = self.make_client()
+
+        with self.assertRaisesRegex(ValueError, "contents must not be empty"):
+            client.generate_with_tools([], [TOOL_DECLARATION])
+        self.assertEqual(sdk_client.models.calls, [])
+
+    def test_empty_tools_raises_value_error(self) -> None:
+        client, sdk_client = self.make_client()
+
+        with self.assertRaisesRegex(ValueError, "tools must not be empty"):
+            client.generate_with_tools(self.make_contents(), [])
+        self.assertEqual(sdk_client.models.calls, [])
+
+    def test_non_list_contents_raises_type_error(self) -> None:
+        client, sdk_client = self.make_client()
+
+        with self.assertRaisesRegex(TypeError, "contents must be a list"):
+            client.generate_with_tools("not a list", [TOOL_DECLARATION])  # type: ignore[arg-type]
+        self.assertEqual(sdk_client.models.calls, [])
+
+    def test_returns_raw_response_unchanged(self) -> None:
+        response = SimpleNamespace(text="raw", function_calls=None, candidates=[])
+        client, sdk_client = self.make_client(response)
+
+        result = client.generate_with_tools(self.make_contents(), [TOOL_DECLARATION])
+
+        self.assertIs(result, response)
 
 
 if __name__ == "__main__":
