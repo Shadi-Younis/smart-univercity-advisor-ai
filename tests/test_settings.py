@@ -4,7 +4,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from app.config.settings import get_gemini_api_key, get_gemini_model
+from app.config.settings import get_gemini_api_key, get_gemini_model, get_jwt_secret
 
 
 class GeminiSettingsTests(unittest.TestCase):
@@ -70,6 +70,44 @@ class GeminiSettingsTests(unittest.TestCase):
             clear=True,
         ):
             self.assertEqual(get_gemini_model(), "test-model")
+
+
+class JwtSecretSettingsTests(unittest.TestCase):
+    def test_missing_jwt_secret_raises_runtime_error(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "JWT_SECRET environment variable is required",
+            ):
+                get_jwt_secret()
+
+    def test_empty_jwt_secret_raises_runtime_error(self) -> None:
+        with patch.dict(os.environ, {"JWT_SECRET": "   "}, clear=True):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "JWT_SECRET environment variable is required",
+            ):
+                get_jwt_secret()
+
+    def test_placeholder_jwt_secrets_are_rejected(self) -> None:
+        placeholders = ("change_me", "changeme", "your_jwt_secret_here", "secret")
+        for placeholder in placeholders:
+            with self.subTest(placeholder=placeholder):
+                with patch.dict(
+                    os.environ,
+                    {"JWT_SECRET": placeholder},
+                    clear=True,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "contains a placeholder"):
+                        get_jwt_secret()
+
+    def test_valid_jwt_secret_is_stripped(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"JWT_SECRET": "  test-secret  "},
+            clear=True,
+        ):
+            self.assertEqual(get_jwt_secret(), "test-secret")
 
 
 if __name__ == "__main__":

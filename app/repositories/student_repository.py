@@ -26,6 +26,28 @@ class StudentRepository:
 
         return dict(row) if row else None
 
+    def find_by_user_id(self, user_id: int) -> dict[str, Any] | None:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        id,
+                        user_id,
+                        student_number,
+                        department,
+                        year_level,
+                        current_gpa,
+                        max_weekly_credits
+                    FROM students
+                    WHERE user_id = %s
+                    """,
+                    (user_id,),
+                )
+                row = cursor.fetchone()
+
+        return dict(row) if row else None
+
     def get_academic_summary_data(self, student_id: int) -> dict[str, Any] | None:
         with get_connection() as connection:
             with connection.cursor() as cursor:

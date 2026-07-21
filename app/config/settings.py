@@ -42,3 +42,16 @@ def get_gemini_model() -> str:
         raise RuntimeError("GEMINI_MODEL environment variable is required")
 
     return model
+
+
+def get_jwt_secret() -> str:
+    """Return the configured JWT signing secret."""
+    jwt_secret = os.getenv("JWT_SECRET", "").strip()
+    if not jwt_secret:
+        raise RuntimeError("JWT_SECRET environment variable is required")
+
+    placeholders = {"change_me", "changeme", "your_jwt_secret_here", "secret"}
+    if jwt_secret.lower() in placeholders:
+        raise RuntimeError("JWT_SECRET environment variable contains a placeholder")
+
+    return jwt_secret

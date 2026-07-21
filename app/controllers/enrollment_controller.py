@@ -1,6 +1,9 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 
+from app.auth.decorators import require_auth
 from app.services.enrollment_service import EnrollmentService
+
+STAFF_ROLES = ("advisor", "admin")
 
 
 class EnrollmentController:
@@ -23,20 +26,32 @@ class EnrollmentController:
             methods=["DELETE"],
         )
 
+    @require_auth
     def create_enrollment(self):
+        if g.current_user["role"] not in STAFF_ROLES:
+            return jsonify({"error": "Forbidden"}), 403
+
         response_body, status_code = self.enrollment_service.create_enrollment(
             request.get_json() or {}
         )
         return jsonify(response_body), status_code
 
+    @require_auth
     def update_grade(self, enrollment_id: int):
+        if g.current_user["role"] not in STAFF_ROLES:
+            return jsonify({"error": "Forbidden"}), 403
+
         response_body, status_code = self.enrollment_service.update_grade(
             enrollment_id,
             request.get_json() or {},
         )
         return jsonify(response_body), status_code
 
+    @require_auth
     def delete_enrollment(self, enrollment_id: int):
+        if g.current_user["role"] not in STAFF_ROLES:
+            return jsonify({"error": "Forbidden"}), 403
+
         response_body, status_code = self.enrollment_service.delete_enrollment(
             enrollment_id
         )
