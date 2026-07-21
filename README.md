@@ -118,7 +118,7 @@ The current Flask application registers 14 application routes.
 |---|---|---|
 | `POST` | `/auth/register` | Register a hashed-password user account with the forced `student` role. |
 | `POST` | `/auth/login` | Validate credentials and return a signed JWT plus user information. |
-| `POST` | `/agent/query` | Ask Gemini an advising question for a supplied `student_id` and return its grounded answer and `tools_used`. |
+| `POST` | `/agent/query` | Ask Gemini an advising question for a `student_id`; requires a bearer token, and students may only query their own `student_id`. |
 | `GET` | `/courses` | Search courses by optional department, difficulty, credits, or instructor filters. |
 | `GET` | `/courses/<int:course_id>/details` | Retrieve one course with its instructor and prerequisites. |
 | `POST` | `/enrollments` | Create an enrollment; restricted to advisor and admin tokens. |
@@ -153,6 +153,7 @@ Request:
 ```http
 POST /agent/query
 Content-Type: application/json
+Authorization: Bearer <token>
 
 {
   "student_id": 1,
@@ -184,7 +185,7 @@ The successful response therefore reports:
 
 ## Authentication
 
-The current repository implements Register/Login/JWT authentication, so the earlier no-auth scope description does not match the checked-in application. Registration always creates a `student`-role user, creates its linked student profile with a generated student number and neutral default academic values, and never trusts a client-supplied role; login returns a JWT containing the user identity, role, and associated `student_id`. All six `/students/<int:student_id>/...` routes require a bearer token: a student may access only their own ID, while advisors and admins may access any student. The three enrollment mutation routes also require a token and permit only advisors or admins. The course routes and `/agent/query` remain public, and `/agent/query` identifies its subject directly from the body's `student_id`.
+The current repository implements Register/Login/JWT authentication, so the earlier no-auth scope description does not match the checked-in application. Registration always creates a `student`-role user, creates its linked student profile with a generated student number and neutral default academic values, and never trusts a client-supplied role; login returns a JWT containing the user identity, role, and associated `student_id`. All six `/students/<int:student_id>/...` routes require a bearer token: a student may access only their own ID, while advisors and admins may access any student. The three enrollment mutation routes also require a token and permit only advisors or admins. `/agent/query` also requires a bearer token and applies the same access rule: a student may only query their own `student_id`, while advisors and admins may query any `student_id`. Only the course routes remain public.
 
 ## Setup
 
@@ -265,7 +266,7 @@ PORT=5000
 
 ## Frontend
 
-The optional React/Vite client provides an agent-chat interface. Its development server proxies `/agent` to Flask on port 5000. Build it with:
+The React/Vite client provides registration, login, and an authenticated agent-chat interface. Its development server proxies `/agent` and `/auth` to Flask on port 5000. Build it with:
 
 ```sh
 cd frontend
@@ -273,11 +274,11 @@ npm ci
 npm run build
 ```
 
-The current UI does not implement registration or login screens; it submits a student ID and message to the public `/agent/query` route.
+The chat page at `/chat` is only reachable while logged in (unauthenticated visitors are redirected to `/login`); it sends the authenticated user's own `student_id` from the JWT-backed session, with no manual student ID input, and attaches the token as `Authorization: Bearer <token>` on every `/agent/query` request. Signed-in users whose account has no linked `student_id` (e.g. some staff accounts) see a controlled message instead of the chat form.
 
 ## Known limitations
 
 - Live Gemini execution requires a valid user-supplied Gemini credential; no real key is committed to this repository.
-- Student and enrollment routes enforce JWT authorization, while course routes and `/agent/query` are intentionally public. The public agent route accepts a positive `student_id` in its request body.
+- Student, enrollment, and agent routes enforce JWT authorization; only the course routes are intentionally public.
 - New registrations receive an `Undeclared`, first-year student profile with neutral defaults; no profile-edit endpoint is currently implemented.
 - The Compose path constructs `DATABASE_URL` from PostgreSQL Compose variables rather than using the local-development value in `.env`.

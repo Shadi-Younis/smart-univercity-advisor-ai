@@ -1,2 +1,90 @@
-import {useState,type FormEvent} from 'react'; import {useAuth} from '../auth/AuthContext'
-export default function LoginPage(){const {login}=useAuth();const[email,setEmail]=useState('');const[password,setPassword]=useState('');const[show,setShow]=useState(false);const[error,setError]=useState('');const[loading,setLoading]=useState(false);async function submit(e:FormEvent){e.preventDefault();if(!/^\S+@\S+\.\S+$/.test(email)||!password){setError('Enter a valid email and password.');return}setLoading(true);setError('');try{const r=await fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});const b=await r.json().catch(()=>({}));if(r.status===200&&b.token&&b.user){login(b.token,b.user);window.location.href='/dashboard'}else if(r.status===401)setError('Invalid email or password.');else if(r.status===400)setError(typeof b.error==='string'?b.error:'Enter your email and password.');else setError('Unable to sign in. Please try again.')}catch{setError('Unable to sign in. Please try again.')}finally{setLoading(false)}}return <main className="auth-shell"><form className="auth-card" onSubmit={submit}><h1>Smart University Advisor</h1><p>Sign in to your account.</p><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type={show?'text':'password'} value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="button" className="link-button" onClick={()=>setShow(!show)}>{show?'Hide password':'Show password'}</button>{error&&<p className="form-error" role="alert">{error}</p>}<button disabled={loading}>{loading?'Signing in...':'Login'}</button><a href="/register">Don't have an account? Register</a></form></main>}
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
+import { login as loginRequest } from '../services/authApi'
+import { ApiError } from '../services/api'
+
+export default function LoginPage() {
+  const { login } = useAuth()
+  const navigate = useNavigate()
+
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (!/^\S+@\S+\.\S+$/.test(email) || !password) {
+      setError('Enter a valid email and password.')
+      return
+    }
+
+    setLoading(true)
+    setError('')
+
+    try {
+      const { token, user } = await loginRequest(email, password)
+      login(token, user)
+      navigate('/dashboard', { replace: true })
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Unable to sign in. Please try again.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <main className="auth-shell">
+      <form className="auth-card" onSubmit={handleSubmit} noValidate>
+        <h1>Smart University Advisor</h1>
+        <p>Sign in to your account.</p>
+
+        <label>
+          Email
+          <input
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
+
+        <label>
+          Password
+          <input
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => setShowPassword((value) => !value)}
+        >
+          {showPassword ? 'Hide password' : 'Show password'}
+        </button>
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <button type="submit" disabled={loading}>
+          {loading ? 'Signing in...' : 'Login'}
+        </button>
+
+        <Link to="/register">Don't have an account? Register</Link>
+      </form>
+    </main>
+  )
+}

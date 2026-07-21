@@ -8,6 +8,9 @@ export default defineConfig({
     proxy: {
       '/agent': 'http://localhost:5000',
       '/auth': 'http://localhost:5000',
+      '/students': 'http://localhost:5000',
+      '/courses': 'http://localhost:5000',
+      '/enrollments': 'http://localhost:5000',
     },
   },
 })

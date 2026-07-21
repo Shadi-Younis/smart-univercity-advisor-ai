@@ -1,39 +1,36 @@
-import RegisterPage from './pages/RegisterPage'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ProtectedRoute from './auth/ProtectedRoute'
+import GuestRoute from './auth/GuestRoute'
+import AppLayout from './components/AppLayout'
 import LoginPage from './pages/LoginPage'
-import { useAuth } from './auth/AuthContext'
+import RegisterPage from './pages/RegisterPage'
+import DashboardPage from './pages/DashboardPage'
+import ChatPage from './pages/ChatPage'
+import CoursesPage from './pages/CoursesPage'
+import ProfilePage from './pages/ProfilePage'
 import './App.css'
 
-function Dashboard() {
-  const { user, logout } = useAuth()
-
-  return (
-    <main className="auth-shell">
-      <section className="auth-card">
-        <h1>Welcome, {user?.name}</h1>
-        <p>Your student ID: {user?.student_id ?? 'Not assigned'}</p>
-        <button
-          onClick={() => {
-            logout()
-            window.location.href = '/login'
-          }}
-        >
-          Logout
-        </button>
-      </section>
-    </main>
-  )
-}
-
 export default function App() {
-  const { isAuthenticated } = useAuth()
-  const path = window.location.pathname
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Route>
 
-  if (['/dashboard', '/chat', '/profile'].includes(path)) {
-    return isAuthenticated ? <Dashboard /> : <LoginPage />
-  }
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppLayout />}>
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/chat" element={<ChatPage />} />
+            <Route path="/courses" element={<CoursesPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+          </Route>
+        </Route>
 
-  if (path === '/login') return isAuthenticated ? <Dashboard /> : <LoginPage />
-  if (path === '/register') return isAuthenticated ? <Dashboard /> : <RegisterPage />
-
-  return isAuthenticated ? <Dashboard /> : <LoginPage />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </BrowserRouter>
+  )
 }
