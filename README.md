@@ -1,1 +1,238 @@
-# smart-univercity-advisor-ai
+# Smart University Advisor AI
+
+Smart University Advisor AI is a Flask backend for an agentic academic advisor that answers student-specific questions from a real PostgreSQL database. It uses Gemini function calling to retrieve profiles, academic history, course eligibility, recommendations, semester plans, and risk analysis instead of inventing academic data.
+
+## Table of contents
+
+- [Architecture overview](#architecture-overview)
+- [Database schema and ERD](#database-schema-and-erd)
+- [API endpoints](#api-endpoints)
+- [AI agent and function tools](#ai-agent-and-function-tools)
+- [Authentication](#authentication)
+- [Setup](#setup)
+- [Known limitations](#known-limitations)
+
+## Architecture overview
+
+HTTP requests flow through a layered `Controller -> Service -> Repository -> Database` architecture: controllers handle Flask request/response concerns, services contain application logic, repositories execute PostgreSQL queries, and the database enforces relational integrity. The separate AI layer combines `GeminiClient`, `ToolManager`, and the registered `FunctionTools`; Gemini selects tools, the manager validates and dispatches calls, and tool results are returned to Gemini until it produces a grounded answer.
+
+## Database schema and ERD
+
+The schema is defined in [`app/database/schema.sql`](app/database/schema.sql) and contains seven tables.
+
+```mermaid
+erDiagram
+    USERS {
+        BIGSERIAL id PK
+        VARCHAR(120) name
+        VARCHAR(180) email UK
+        VARCHAR(255) password_hash
+        VARCHAR(30) role
+        TIMESTAMP created_at
+    }
+
+    INSTRUCTORS {
+        BIGSERIAL id PK
+        VARCHAR(120) name
+        VARCHAR(180) email UK
+        VARCHAR(120) department
+        NUMERIC rating "NUMERIC(2,1), default 0"
+    }
+
+    STUDENTS {
+        BIGSERIAL id PK
+        BIGINT user_id FK,UK
+        VARCHAR(50) student_number UK
+        VARCHAR(120) department
+        INT year_level
+        NUMERIC current_gpa "NUMERIC(5,2), default 0"
+        INT max_weekly_credits "default 20"
+    }
+
+    COURSES {
+        BIGSERIAL id PK
+        VARCHAR(30) code UK
+        VARCHAR(160) name
+        VARCHAR(120) department
+        INT credits
+        VARCHAR(30) difficulty_level
+        INT estimated_weekly_hours
+        TEXT description
+        BIGINT instructor_id FK
+    }
+
+    COURSE_PREREQUISITES {
+        BIGSERIAL id PK
+        BIGINT course_id FK
+        BIGINT prerequisite_course_id FK
+        NUMERIC minimum_grade "NUMERIC(5,2), default 60"
+    }
+
+    ENROLLMENTS {
+        BIGSERIAL id PK
+        BIGINT student_id FK
+        BIGINT course_id FK
+        VARCHAR(30) semester
+        VARCHAR(30) status
+        TIMESTAMP enrolled_at
+    }
+
+    GRADES {
+        BIGSERIAL id PK
+        BIGINT enrollment_id FK,UK
+        NUMERIC grade "NUMERIC(5,2)"
+        BOOLEAN passed
+        TIMESTAMP graded_at
+    }
+
+    USERS ||--o| STUDENTS : has_profile
+    INSTRUCTORS o|--o{ COURSES : teaches
+    COURSES ||--o{ COURSE_PREREQUISITES : target_course
+    COURSES ||--o{ COURSE_PREREQUISITES : prerequisite
+    STUDENTS ||--o{ ENROLLMENTS : has
+    COURSES ||--o{ ENROLLMENTS : includes
+    ENROLLMENTS ||--o| GRADES : receives
+```
+
+| Table | Purpose |
+|---|---|
+| `users` | Stores identities, password hashes, roles, and account creation times. |
+| `instructors` | Stores instructor contact details, departments, and ratings. |
+| `students` | Extends a user with a student number, academic profile, GPA, and credit limit. |
+| `courses` | Stores catalog details, workload, difficulty, description, and optional instructor assignment. |
+| `course_prerequisites` | Models directed course prerequisites and their minimum passing grades. |
+| `enrollments` | Records a student's course registration for a semester and its status. |
+| `grades` | Stores the optional one-to-one grade and pass result for an enrollment. |
+
+The schema also constrains user roles to `student`, `advisor`, or `admin`; difficulty to `easy`, `medium`, or `hard`; enrollment status to `planned`, `active`, `completed`, or `dropped`; and GPA/grade/rating/credit values to their declared ranges. A course cannot require itself, prerequisite pairs are unique, and each `(student_id, course_id, semester)` enrollment is unique.
+
+## API endpoints
+
+The current Flask application registers 14 application routes.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/auth/register` | Register a hashed-password user account with the forced `student` role. |
+| `POST` | `/auth/login` | Validate credentials and return a signed JWT plus user information. |
+| `POST` | `/agent/query` | Ask Gemini an advising question for a supplied `student_id` and return its grounded answer and `tools_used`. |
+| `GET` | `/courses` | Search courses by optional department, difficulty, credits, or instructor filters. |
+| `GET` | `/courses/<int:course_id>/details` | Retrieve one course with its instructor and prerequisites. |
+| `POST` | `/enrollments` | Create an enrollment; restricted to advisor and admin tokens. |
+| `PATCH` | `/enrollments/<int:enrollment_id>/grade` | Create or update an enrollment grade; restricted to advisor and admin tokens. |
+| `DELETE` | `/enrollments/<int:enrollment_id>` | Delete an enrollment; restricted to advisor and admin tokens. |
+| `GET` | `/students/<int:student_id>/profile` | Retrieve a student's identity and academic profile. |
+| `GET` | `/students/<int:student_id>/academic-summary` | Summarize completed, active, and failed courses, completed credits, and GPA. |
+| `GET` | `/students/<int:student_id>/available-courses` | List courses whose prerequisites the student satisfies and is not already taking or finished. |
+| `POST` | `/students/<int:student_id>/course-recommendations` | Rank eligible courses using GPA and optional difficulty/count preferences. |
+| `POST` | `/students/<int:student_id>/semester-plan` | Build a course plan within the student's requested or configured credit limit. |
+| `POST` | `/students/<int:student_id>/risk-analysis` | Assess the academic risk of a supplied course selection. |
+
+## AI agent and function tools
+
+`ToolManager` registers the following eight functions. The descriptions below are the tools' actual `description` attributes in `app/tools/`.
+
+- `get_student_profile` - Return the academic profile of a student, including name, department, year level, GPA, student number, email, and maximum weekly credits.
+- `get_academic_summary` - Return a student's academic summary, including completed, active, and failed course counts, completed credits, and current GPA.
+- `get_available_courses` - Return the courses a student has not completed or is not currently enrolled in and whose prerequisites the student has satisfied.
+- `get_course_recommendations` - Return ranked course recommendations for a student based on their current GPA, available courses, and an optional preferred difficulty.
+- `build_semester_plan` - Build a semester course plan for a student that fits within their weekly credit limit, optionally favoring a preferred difficulty.
+- `analyze_academic_risk` - Analyze the academic risk of a specific set of courses for a student, based on their GPA, weekly credit limit, and course difficulty mix.
+- `get_course_details` - Return the full details of a course, including its instructor and prerequisites.
+- `search_courses` - Search the course catalog with optional filters for department, difficulty, credits, and instructor.
+
+### Illustrative chained scenario
+
+The preceding live-verification commit does not store its live HTTP response, so this is a clearly labeled illustrative example based on the repository's tested semester-plan-plus-risk sequence.
+
+Request:
+
+```http
+POST /agent/query
+Content-Type: application/json
+
+{
+  "student_id": 1,
+  "message": "Build me a semester plan and tell me if it is risky."
+}
+```
+
+Gemini can first inspect the student's profile, find eligible courses, build a credit-limited plan, and then evaluate that exact selection. The tested tool order is:
+
+```text
+get_student_profile
+-> get_available_courses
+-> build_semester_plan
+-> analyze_academic_risk
+```
+
+The successful response therefore reports:
+
+```json
+{
+  "tools_used": [
+    "get_student_profile",
+    "get_available_courses",
+    "build_semester_plan",
+    "analyze_academic_risk"
+  ]
+}
+```
+
+## Authentication
+
+The current repository implements Register/Login/JWT authentication, so the earlier no-auth scope description does not match the checked-in application. Registration always creates a `student`-role user and never trusts a client-supplied role; login returns a JWT containing the user identity, role, and associated `student_id` when one exists. All six `/students/<int:student_id>/...` routes require a bearer token: a student may access only their own ID, while advisors and admins may access any student. The three enrollment mutation routes also require a token and permit only advisors or admins. The course routes and `/agent/query` remain public, and `/agent/query` identifies its subject directly from the body's `student_id`.
+
+## Setup
+
+### Prerequisites
+
+- Git.
+- Docker with Docker Compose v2 (`docker compose`).
+- A Gemini API key.
+- Optional for running tests outside Docker: Python 3.13 and `pip`.
+- Optional for generating a secret: OpenSSL.
+
+### Clone and configure
+
+```sh
+git clone https://github.com/Shadi-Younis/smart-univercity-advisor-ai.git
+cd smart-univercity-advisor-ai
+cp .env.example .env
+```
+
+Fill in `.env` before starting:
+
+- `GEMINI_API_KEY` must contain a real Google API key, normally a 39-character value beginning with `AIzaSy`; do not retain the placeholder.
+- `GEMINI_MODEL` selects the Gemini model used by the agent.
+- Generate a strong `JWT_SECRET` with `openssl rand -hex 32`.
+- `DATABASE_URL` is for running Flask directly outside Docker Compose. Compose constructs its own connection URL from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`, which may also be set in `.env` to override their Compose defaults.
+
+Start the application and PostgreSQL database with the single required command:
+
+```sh
+docker compose up
+```
+
+The API is exposed at `http://localhost:5000`, and PostgreSQL is exposed at `localhost:5432`.
+
+### Run tests locally
+
+Create and activate a virtual environment using the command appropriate for your shell, then install the pinned dependencies:
+
+```sh
+python -m venv .venv
+pip install -r requirements.txt
+```
+
+Run the full unit-test suite with:
+
+```sh
+python -m unittest discover -s tests
+```
+
+## Known limitations
+
+- Authentication coverage is currently mixed: student and enrollment routes enforce JWT authorization, while course routes and `/agent/query` are public. The agent accepts any positive `student_id` supplied in its request body.
+- Registration creates a `users` row but does not create the corresponding `students` profile, so a newly registered student's login response has `student_id: null` until a profile is provisioned separately.
+- `JWT_SECRET` appears in `.env.example`, but the current `docker-compose.yml` does not forward it to the Flask container. JWT login/token verification therefore requires passing that variable to the container or running Flask outside Compose.
+- `DATABASE_URL` in `.env.example` is not used by the Docker Compose path. Compose constructs the real Flask connection string from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` instead.
