@@ -7,6 +7,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/agent': 'http://localhost:5000',
+      '/auth': 'http://localhost:5000',
     },
   },
 })
