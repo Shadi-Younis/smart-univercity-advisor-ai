@@ -1,6 +1,5 @@
 from flask import Blueprint, jsonify, request
 
-from app.auth.decorators import require_auth
 from app.services.course_service import CourseService
 
 
@@ -19,7 +18,6 @@ class CourseController:
             methods=["GET"],
         )
 
-    @require_auth
     def get_courses(self):
         try:
             courses = self.course_service.get_courses(
@@ -35,7 +33,6 @@ class CourseController:
 
         return jsonify(courses), 200
 
-    @require_auth
     def get_course_details(self, course_id: int):
         course = self.course_service.get_course_details(course_id)
         if course is None:

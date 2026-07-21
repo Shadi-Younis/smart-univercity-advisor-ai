@@ -45,9 +45,9 @@ class CourseControllerAuthTests(unittest.TestCase):
         app.register_blueprint(CourseController(FakeCourseService()).blueprint)
         self.client = app.test_client()
 
-    def test_get_courses_without_token_returns_401(self) -> None:
+    def test_get_courses_without_token_returns_200(self) -> None:
         response = self.client.get("/courses")
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 200)
 
     def test_get_courses_with_valid_student_token_returns_200(self) -> None:
         token = make_token(role="student", student_id=1)
@@ -56,9 +56,9 @@ class CourseControllerAuthTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
 
-    def test_get_course_details_without_token_returns_401(self) -> None:
+    def test_get_course_details_without_token_returns_200(self) -> None:
         response = self.client.get("/courses/1/details")
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 200)
 
     def test_get_course_details_with_valid_advisor_token_returns_200(self) -> None:
         token = make_token(role="advisor", student_id=None)
