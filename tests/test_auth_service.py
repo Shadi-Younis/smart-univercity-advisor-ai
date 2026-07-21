@@ -48,6 +48,13 @@ class FakeUserRepository:
 class FakeStudentRepository:
     def __init__(self, students_by_user_id: dict[int, dict[str, Any]] | None = None) -> None:
         self.students_by_user_id = students_by_user_id or {}
+        self._next_id = 100
+
+    def create_for_user(self, user_id: int) -> dict[str, Any]:
+        student = {"id": self._next_id, "user_id": user_id}
+        self._next_id += 1
+        self.students_by_user_id[user_id] = student
+        return student
 
     def find_by_user_id(self, user_id: int) -> dict[str, Any] | None:
         return self.students_by_user_id.get(user_id)
@@ -56,9 +63,10 @@ class FakeStudentRepository:
 class AuthServiceRegisterTests(unittest.TestCase):
     def setUp(self) -> None:
         self.user_repository = FakeUserRepository()
+        self.student_repository = FakeStudentRepository()
         self.service = AuthService(
             user_repository=self.user_repository,
-            student_repository=FakeStudentRepository(),
+            student_repository=self.student_repository,
         )
 
     def test_successful_register_returns_201_without_password_hash(self) -> None:
@@ -69,6 +77,10 @@ class AuthServiceRegisterTests(unittest.TestCase):
         self.assertEqual(status, 201)
         self.assertNotIn("password_hash", body["user"])
         self.assertEqual(body["user"]["email"], "ada@example.com")
+        self.assertEqual(body["user"]["student_id"], 100)
+        self.assertEqual(
+            self.student_repository.find_by_user_id(body["user"]["id"])["id"], 100
+        )
 
     def test_register_forces_student_role_regardless_of_client_input(self) -> None:
         body, status = self.service.register(
@@ -193,14 +205,15 @@ class AuthServiceLoginTests(unittest.TestCase):
         self.assertIsNone(decoded["student_id"])
         self.assertIsNone(body["user"]["student_id"])
 
-    def test_student_with_no_linked_student_row_gets_null_student_id(self) -> None:
+    def test_registered_student_login_contains_created_student_id(self) -> None:
         body, status = self.service.login(
             {"email": "ada@example.com", "password": KNOWN_PASSWORD}
         )
 
         self.assertEqual(status, 200)
         decoded = decode_token(body["token"])
-        self.assertIsNone(decoded["student_id"])
+        self.assertEqual(decoded["student_id"], 100)
+        self.assertEqual(body["user"]["student_id"], 100)
 
 
 if __name__ == "__main__":

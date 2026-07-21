@@ -53,6 +53,13 @@ class FakeUserRepository:
 class FakeStudentRepository:
     def __init__(self) -> None:
         self.students_by_user_id: dict[int, dict[str, Any]] = {}
+        self._next_id = 501
+
+    def create_for_user(self, user_id: int) -> dict[str, Any]:
+        student = {"id": self._next_id, "user_id": user_id}
+        self._next_id += 1
+        self.students_by_user_id[user_id] = student
+        return student
 
     def find_by_user_id(self, user_id: int) -> dict[str, Any] | None:
         return self.students_by_user_id.get(user_id)
@@ -103,14 +110,7 @@ class EndToEndAuthFlowSmokeTest(unittest.TestCase):
         )
         print(f"POST /auth/register -> {register_response.status_code}")
         self.assertEqual(register_response.status_code, 201)
-        new_user_id = register_response.get_json()["user"]["id"]
-
-        # Simulate this user already being linked to a students row (as the
-        # seeded accounts are), so login embeds a real student_id.
-        self.student_repository.students_by_user_id[new_user_id] = {
-            "id": 501,
-            "user_id": new_user_id,
-        }
+        new_student_id = register_response.get_json()["user"]["student_id"]
 
         # 2. Log in and receive a token.
         login_response = self.client.post(
@@ -120,22 +120,22 @@ class EndToEndAuthFlowSmokeTest(unittest.TestCase):
         print(f"POST /auth/login -> {login_response.status_code}")
         self.assertEqual(login_response.status_code, 200)
         token = login_response.get_json()["token"]
-        self.assertEqual(login_response.get_json()["user"]["student_id"], 501)
+        self.assertEqual(login_response.get_json()["user"]["student_id"], new_student_id)
         auth_header = {"Authorization": f"Bearer {token}"}
 
         # 3. Call a student-scoped endpoint for yourself -> 200.
         own_profile_response = self.client.get(
-            "/students/501/profile", headers=auth_header
+            f"/students/{new_student_id}/profile", headers=auth_header
         )
-        print(f"GET /students/501/profile (self) -> {own_profile_response.status_code}")
+        print(f"GET /students/{new_student_id}/profile (self) -> {own_profile_response.status_code}")
         self.assertEqual(own_profile_response.status_code, 200)
 
         # 4. Call the same endpoint for a different student_id -> 403.
         other_profile_response = self.client.get(
-            "/students/502/profile", headers=auth_header
+            f"/students/{new_student_id + 1}/profile", headers=auth_header
         )
         print(
-            "GET /students/502/profile (other) -> "
+            f"GET /students/{new_student_id + 1}/profile (other) -> "
             f"{other_profile_response.status_code}"
         )
         self.assertEqual(other_profile_response.status_code, 403)
@@ -144,7 +144,7 @@ class EndToEndAuthFlowSmokeTest(unittest.TestCase):
         enroll_response = self.client.post(
             "/enrollments",
             headers=auth_header,
-            json={"student_id": 501, "course_id": 1, "semester": "2026A"},
+            json={"student_id": new_student_id, "course_id": 1, "semester": "2026A"},
         )
         print(f"POST /enrollments (as student) -> {enroll_response.status_code}")
         self.assertEqual(enroll_response.status_code, 403)

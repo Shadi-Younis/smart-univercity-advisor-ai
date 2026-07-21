@@ -50,6 +50,8 @@ class AuthService:
         user = self.user_repository.create(
             name.strip(), email, password_hash, FORCED_REGISTRATION_ROLE
         )
+        student = self.student_repository.create_for_user(user["id"])
+        user["student_id"] = student["id"]
 
         return {"user": user}, 201
 

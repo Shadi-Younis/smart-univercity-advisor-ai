@@ -10,6 +10,10 @@ Smart University Advisor AI is a Flask backend for an agentic academic advisor t
 - [AI agent and function tools](#ai-agent-and-function-tools)
 - [Authentication](#authentication)
 - [Setup](#setup)
+- [Docker setup](#docker-setup)
+- [Running tests](#running-tests)
+- [Environment variables](#environment-variables)
+- [Frontend](#frontend)
 - [Known limitations](#known-limitations)
 
 ## Architecture overview
@@ -180,7 +184,7 @@ The successful response therefore reports:
 
 ## Authentication
 
-The current repository implements Register/Login/JWT authentication, so the earlier no-auth scope description does not match the checked-in application. Registration always creates a `student`-role user and never trusts a client-supplied role; login returns a JWT containing the user identity, role, and associated `student_id` when one exists. All six `/students/<int:student_id>/...` routes require a bearer token: a student may access only their own ID, while advisors and admins may access any student. The three enrollment mutation routes also require a token and permit only advisors or admins. The course routes and `/agent/query` remain public, and `/agent/query` identifies its subject directly from the body's `student_id`.
+The current repository implements Register/Login/JWT authentication, so the earlier no-auth scope description does not match the checked-in application. Registration always creates a `student`-role user, creates its linked student profile with a generated student number and neutral default academic values, and never trusts a client-supplied role; login returns a JWT containing the user identity, role, and associated `student_id`. All six `/students/<int:student_id>/...` routes require a bearer token: a student may access only their own ID, while advisors and admins may access any student. The three enrollment mutation routes also require a token and permit only advisors or admins. The course routes and `/agent/query` remain public, and `/agent/query` identifies its subject directly from the body's `student_id`.
 
 ## Setup
 
@@ -227,12 +231,53 @@ pip install -r requirements.txt
 Run the full unit-test suite with:
 
 ```sh
-python -m unittest discover -s tests
+python -m unittest discover -s tests -v
 ```
+
+## Docker setup
+
+After creating `.env` from `.env.example` and setting a strong `JWT_SECRET`, build and start the complete stack:
+
+```sh
+docker compose up --build
+```
+
+Compose passes `JWT_SECRET` into Flask and builds its Docker-only database URL from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`.
+
+## Running tests
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+## Environment variables
+
+Copy `.env.example` to `.env`; `.env` is ignored by Git. Required values are:
+
+```env
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/smart_university_advisor
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-3.1-flash-lite
+JWT_SECRET=generate_a_strong_random_secret
+FLASK_ENV=development
+PORT=5000
+```
+
+## Frontend
+
+The optional React/Vite client provides an agent-chat interface. Its development server proxies `/agent` to Flask on port 5000. Build it with:
+
+```sh
+cd frontend
+npm ci
+npm run build
+```
+
+The current UI does not implement registration or login screens; it submits a student ID and message to the public `/agent/query` route.
 
 ## Known limitations
 
-- Authentication coverage is currently mixed: student and enrollment routes enforce JWT authorization, while course routes and `/agent/query` are public. The agent accepts any positive `student_id` supplied in its request body.
-- Registration creates a `users` row but does not create the corresponding `students` profile, so a newly registered student's login response has `student_id: null` until a profile is provisioned separately.
-- `JWT_SECRET` appears in `.env.example`, but the current `docker-compose.yml` does not forward it to the Flask container. JWT login/token verification therefore requires passing that variable to the container or running Flask outside Compose.
-- `DATABASE_URL` in `.env.example` is not used by the Docker Compose path. Compose constructs the real Flask connection string from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` instead.
+- Live Gemini execution requires a valid user-supplied Gemini credential; no real key is committed to this repository.
+- Student and enrollment routes enforce JWT authorization, while course routes and `/agent/query` are intentionally public. The public agent route accepts a positive `student_id` in its request body.
+- New registrations receive an `Undeclared`, first-year student profile with neutral defaults; no profile-edit endpoint is currently implemented.
+- The Compose path constructs `DATABASE_URL` from PostgreSQL Compose variables rather than using the local-development value in `.env`.
