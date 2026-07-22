@@ -216,3 +216,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+### Editor/AI tooling (local only, not for GitHub) ###
+.claude/
+.claude-flow/
+.wolf/
+.vscode/
+CLAUDE.md
