@@ -9,6 +9,7 @@ Smart University Advisor AI is a Flask backend for an agentic academic advisor t
 - [API endpoints](#api-endpoints)
 - [AI agent and function tools](#ai-agent-and-function-tools)
 - [Authentication](#authentication)
+- [Student-managed data and official academic records](#student-managed-data-and-official-academic-records)
 - [Setup](#setup)
 - [Docker setup](#docker-setup)
 - [Running tests](#running-tests)
@@ -195,6 +196,54 @@ The successful response therefore reports:
 ## Authentication
 
 The current repository implements Register/Login/JWT authentication, so the earlier no-auth scope description does not match the checked-in application. Registration always creates a `student`-role user, creates its linked student profile with a generated student number and neutral default academic values, and never trusts a client-supplied role; login returns a JWT containing the user identity, role, and associated `student_id`. All six `/students/<int:student_id>/...` routes require a bearer token: a student may access only their own ID, while advisors and admins may access any student. The three enrollment mutation routes also require a token and permit only advisors or admins. `/agent/query` also requires a bearer token and applies the same access rule: a student may only query their own `student_id`, while advisors and admins may query any `student_id`. Only the course routes remain public.
+
+## Student-managed data and official academic records
+
+The application separates student planning preferences from official academic records. Students manage information needed to produce useful plans, while admins and advisors maintain data that represents verified academic outcomes.
+
+### Student responsibilities
+
+After registering and signing in, a student can:
+
+- Update their department, year level, and maximum weekly credit limit.
+- Browse courses for which they are currently eligible.
+- Add eligible courses to their semester plan with `planned` status.
+- List and remove their own planned courses.
+- Use AI recommendations, semester-plan previews, and academic-risk analysis.
+
+All student-managed changes are scoped to the `student_id` in the authenticated JWT. The application does not trust a `student_id` supplied in a request body, and students cannot modify another student's profile or plan.
+
+### Admin and advisor responsibilities
+
+Admins and advisors are responsible for verified institutional data, including:
+
+- Recording official grades.
+- Marking course attempts as completed or failed through the official grading process.
+- Importing previous academic history.
+- Verifying transferred courses and credits.
+- Correcting official academic records when authorized evidence supports a change.
+
+Students cannot directly edit grades, GPA, completed courses, or prerequisite history. Those values determine degree progress, course eligibility, prerequisite satisfaction, retake rules, and academic-risk results. Allowing self-service changes would let unverified data bypass academic policy. GPA is therefore derived from official graded enrollments, and completed or failed course history must be recorded or corrected by authorized staff.
+
+### Workflow: new student with no previous academic history
+
+1. Register and log in.
+2. Open the Profile page and enter the department, year level, and weekly credit limit.
+3. Browse eligible courses. With no completed-course history, courses requiring prerequisites remain unavailable.
+4. Add eligible courses to My Plan or ask the AI to add a specific course for a specific semester.
+5. Remove or revise planned courses as needed, then use recommendations, semester planning, and risk analysis to review the proposed workload.
+
+Until the student receives an official grade, GPA is shown as unavailable and is not treated as a failing GPA in recommendations or risk analysis.
+
+### Workflow: existing or transferred student
+
+1. Register, log in, and complete the editable Profile fields.
+2. Contact an admin or academic advisor before relying on course eligibility or recommendations.
+3. Provide the institutionally required transcript or transfer-credit documentation.
+4. The admin or advisor imports and verifies completed courses, failed attempts, transferred courses, credits, grades, and prerequisite history.
+5. After the official records are updated, the student reviews eligible courses and manages their planned semester courses normally.
+
+Until previous academic history is verified and entered, the system cannot use those courses to satisfy prerequisites or calculate an authoritative GPA, so recommendations may be incomplete.
 
 ## Setup
 
