@@ -47,11 +47,9 @@ class AuthService:
 
         # Role is never trusted from the client -- always force "student" here
         # so a self-registration request can't grant itself advisor/admin.
-        user = self.user_repository.create(
+        user = self.user_repository.create_student_user(
             name.strip(), email, password_hash, FORCED_REGISTRATION_ROLE
         )
-        student = self.student_repository.create_for_user(user["id"])
-        user["student_id"] = student["id"]
 
         return {"user": user}, 201
 

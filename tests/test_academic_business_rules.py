@@ -198,6 +198,18 @@ class ValidationAndRiskTests(unittest.TestCase):
 
 
 class GradeServiceTests(unittest.TestCase):
+    def test_non_finite_grades_are_validation_errors(self):
+        repository = FakeEnrollmentRepository()
+        service = EnrollmentService(
+            FakeStudentRepository(), FakeCourseRepository(), repository
+        )
+
+        for grade in ("NaN", "Infinity", "-Infinity"):
+            body, status = service.update_grade(7, {"grade": grade})
+            self.assertEqual(status, 400)
+            self.assertIn("between 0 and 100", body["error"])
+        self.assertEqual(repository.grade_calls, [])
+
     def test_grade_threshold_and_repository_transaction_entrypoint(self):
         repository = FakeEnrollmentRepository()
         service = EnrollmentService(FakeStudentRepository(), FakeCourseRepository(),

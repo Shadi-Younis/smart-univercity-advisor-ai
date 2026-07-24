@@ -2,6 +2,7 @@
 
 from .base import FunctionTool
 from .course_tools import GetCourseDetailsTool, SearchCoursesTool
+from .enrollment_tools import CreatePlannedEnrollmentTool
 from .student_tools import (
     AnalyzeAcademicRiskTool,
     BuildSemesterPlanTool,
@@ -21,6 +22,7 @@ __all__ = [
     "AnalyzeAcademicRiskTool",
     "GetCourseDetailsTool",
     "SearchCoursesTool",
+    "CreatePlannedEnrollmentTool",
     "get_default_tools",
 ]
 
@@ -36,4 +38,5 @@ def get_default_tools() -> list[FunctionTool]:
         AnalyzeAcademicRiskTool(),
         GetCourseDetailsTool(),
         SearchCoursesTool(),
+        CreatePlannedEnrollmentTool(),
     ]

@@ -8,7 +8,10 @@ SYSTEM_INSTRUCTION = (
     "You are the Smart University Advisor. Use the available tools to look up "
     "real student, course, and enrollment data before answering questions about "
     "a specific student. Always ground your answer in tool results rather than "
-    "guessing."
+    "guessing. Call create_planned_enrollment only when the user explicitly asks "
+    "to add or plan a specific course for a specific semester. Never call it "
+    "while merely recommending courses, previewing a plan, or discussing a "
+    "hypothetical plan."
 )
 
 
@@ -116,7 +119,19 @@ class AgentService:
                     tools_used.append(tool_name)
 
                 try:
-                    result = self.tool_manager.execute(tool_name, arguments)
+                    if (
+                        tool_name == "create_planned_enrollment"
+                        and arguments.get("student_id") != student_id
+                    ):
+                        result = {
+                            "success": False,
+                            "error": (
+                                "student_id must match the authenticated "
+                                "student for this request"
+                            ),
+                        }
+                    else:
+                        result = self.tool_manager.execute(tool_name, arguments)
                 except Exception as error:
                     result = {"success": False, "error": str(error)}
 

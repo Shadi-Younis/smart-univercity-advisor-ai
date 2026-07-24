@@ -75,7 +75,7 @@ class EnrollmentService:
         except Exception:
             return {"error": "grade must be numeric"}, 400
 
-        if grade < 0 or grade > 100:
+        if not grade.is_finite() or grade < 0 or grade > 100:
             return {"error": "grade must be between 0 and 100"}, 400
 
         passed = grade >= 60

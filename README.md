@@ -141,7 +141,7 @@ The current Flask application registers 14 application routes.
 
 ## AI agent and function tools
 
-`ToolManager` registers the following eight functions. The descriptions below are the tools' actual `description` attributes in `app/tools/`.
+`ToolManager` registers the following nine functions. The descriptions below are the tools' actual `description` attributes in `app/tools/`.
 
 - `get_student_profile` - Return the academic profile of a student, including name, department, year level, GPA, student number, email, and maximum weekly credits.
 - `get_academic_summary` - Return a student's academic summary, including completed, active, and failed course counts, completed credits, and current GPA.
@@ -151,6 +151,7 @@ The current Flask application registers 14 application routes.
 - `analyze_academic_risk` - Analyze the academic risk of a specific set of courses for a student, based on their GPA, weekly credit limit, and course difficulty mix.
 - `get_course_details` - Return the full details of a course, including its instructor and prerequisites.
 - `search_courses` - Search the course catalog with optional filters for department, difficulty, credits, and instructor.
+- `create_planned_enrollment` - Add a course to a student's semester plan with planned status, only after the user explicitly requests that specific enrollment.
 
 ### Illustrative chained scenario
 

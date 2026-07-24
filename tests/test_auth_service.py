@@ -44,6 +44,14 @@ class FakeUserRepository:
         self.users_by_email[email] = record
         return {k: v for k, v in record.items() if k != "password_hash"}
 
+    def create_student_user(
+        self, name: str, email: str, password_hash: str, role: str
+    ) -> dict[str, Any]:
+        user = self.create(name, email, password_hash, role)
+        student = self.student_repository.create_for_user(user["id"])
+        user["student_id"] = student["id"]
+        return user
+
 
 class FakeStudentRepository:
     def __init__(self, students_by_user_id: dict[int, dict[str, Any]] | None = None) -> None:
@@ -64,6 +72,7 @@ class AuthServiceRegisterTests(unittest.TestCase):
     def setUp(self) -> None:
         self.user_repository = FakeUserRepository()
         self.student_repository = FakeStudentRepository()
+        self.user_repository.student_repository = self.student_repository
         self.service = AuthService(
             user_repository=self.user_repository,
             student_repository=self.student_repository,
@@ -132,6 +141,7 @@ class AuthServiceLoginTests(unittest.TestCase):
 
         self.user_repository = FakeUserRepository()
         self.student_repository = FakeStudentRepository()
+        self.user_repository.student_repository = self.student_repository
         self.service = AuthService(
             user_repository=self.user_repository,
             student_repository=self.student_repository,
