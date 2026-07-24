@@ -47,11 +47,19 @@ class FakeCourseRepository:
 
 
 class FakeEnrollmentRepository:
-    def __init__(self, passed=None, occupied=None, failed_attempts=None):
+    def __init__(
+        self,
+        passed=None,
+        occupied=None,
+        failed_attempts=None,
+        semester_credits=0,
+    ):
         self.passed = passed or []
         self.occupied = occupied or []
         self.failed_attempts = failed_attempts or []
+        self.semester_credits = semester_credits
         self.grade_calls = []
+        self.deleted_enrollment_ids = []
 
     def get_completed_courses(self, student_id):
         return list(self.passed)
@@ -71,6 +79,9 @@ class FakeEnrollmentRepository:
             for row in self.failed_attempts
         )
 
+    def get_semester_active_planned_credits(self, student_id, semester):
+        return self.semester_credits
+
     def find_by_id(self, enrollment_id):
         return {"id": enrollment_id, "student_id": 1}
 
@@ -81,6 +92,10 @@ class FakeEnrollmentRepository:
     def upsert_grade_and_complete(self, enrollment_id, grade, passed):
         self.grade_calls.append((enrollment_id, grade, passed))
         return {"enrollment_id": enrollment_id, "grade": grade, "passed": passed}
+
+    def delete_by_id_and_recalculate_gpa(self, enrollment_id):
+        self.deleted_enrollment_ids.append(enrollment_id)
+        return enrollment_id == 7
 
 
 class AvailabilityAndRetakeTests(unittest.TestCase):
@@ -159,6 +174,19 @@ class AvailabilityAndRetakeTests(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn(expected, body["error"].lower())
 
+    def test_semester_credit_limit_rejects_course_that_would_exceed_limit(self):
+        enrollment = FakeEnrollmentRepository(semester_credits=18)
+        body, status = EnrollmentService(
+            FakeStudentRepository(), FakeCourseRepository(), enrollment
+        ).create_enrollment(
+            {"student_id": 1, "course_id": 1, "semester": "2027A"}
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("credit limit", body["error"])
+        self.assertEqual(body["current_credits"], 18)
+        self.assertEqual(body["course_credits"], 3)
+        self.assertEqual(body["max_credits"], 20)
+
 
 class ValidationAndRiskTests(unittest.TestCase):
     def service(self, enrollment=None):
@@ -178,6 +206,9 @@ class ValidationAndRiskTests(unittest.TestCase):
             1, {"max_recommendations": 1})[1], 200)
         self.assertEqual(service.build_semester_plan(
             1, {"max_credits": 3.5})[1], 200)
+        body, status = service.build_semester_plan(1, {"max_credits": 21})
+        self.assertEqual(status, 400)
+        self.assertIn("configured credit limit", body["error"])
 
     def test_risk_deduplicates_and_reports_ineligible_courses(self):
         enrollment = FakeEnrollmentRepository(
@@ -220,6 +251,15 @@ class GradeServiceTests(unittest.TestCase):
             self.assertEqual(body["grade"]["passed"], passed)
         self.assertEqual(repository.grade_calls,
                          [(7, Decimal("59.99"), False), (7, Decimal("60"), True)])
+
+    def test_delete_uses_transactional_gpa_recalculation_entrypoint(self):
+        repository = FakeEnrollmentRepository()
+        service = EnrollmentService(
+            FakeStudentRepository(), FakeCourseRepository(), repository
+        )
+        self.assertEqual(service.delete_enrollment(7)[1], 200)
+        self.assertEqual(repository.deleted_enrollment_ids, [7])
+        self.assertEqual(service.delete_enrollment(999)[1], 404)
 
 
 class GpaStudentRepository(FakeStudentRepository):

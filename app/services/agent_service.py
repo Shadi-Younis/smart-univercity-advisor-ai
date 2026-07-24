@@ -8,10 +8,18 @@ SYSTEM_INSTRUCTION = (
     "You are the Smart University Advisor. Use the available tools to look up "
     "real student, course, and enrollment data before answering questions about "
     "a specific student. Always ground your answer in tool results rather than "
-    "guessing. Call create_planned_enrollment only when the user explicitly asks "
-    "to add or plan a specific course for a specific semester. Never call it "
-    "while merely recommending courses, previewing a plan, or discussing a "
-    "hypothetical plan."
+    "guessing."
+)
+
+STUDENT_SCOPED_TOOLS = frozenset(
+    {
+        "get_student_profile",
+        "get_academic_summary",
+        "get_available_courses",
+        "get_course_recommendations",
+        "build_semester_plan",
+        "analyze_academic_risk",
+    }
 )
 
 
@@ -66,8 +74,7 @@ class AgentService:
 
         system_instruction = (
             f"{SYSTEM_INSTRUCTION} The current student's id is {student_id}. Use "
-            "this student_id for tool calls about the current student unless the "
-            "user explicitly asks about a different student_id."
+            "this student_id for every student-scoped tool call."
         )
         contents: list[Any] = [
             types.Content(
@@ -120,13 +127,13 @@ class AgentService:
 
                 try:
                     if (
-                        tool_name == "create_planned_enrollment"
+                        tool_name in STUDENT_SCOPED_TOOLS
                         and arguments.get("student_id") != student_id
                     ):
                         result = {
                             "success": False,
                             "error": (
-                                "student_id must match the authenticated "
+                                "student_id must match the authorized "
                                 "student for this request"
                             ),
                         }

@@ -37,6 +37,7 @@ export default function DashboardPage() {
   const studentId = user?.student_id ?? null
 
   const [overview, setOverview] = useState<OverviewState>({ status: 'loading' })
+  const [overviewReload, setOverviewReload] = useState(0)
 
   useEffect(() => {
     if (studentId === null || !token) return
@@ -74,7 +75,7 @@ export default function DashboardPage() {
     return () => {
       ignore = true
     }
-  }, [studentId, token, logout, navigate])
+  }, [studentId, token, logout, navigate, overviewReload])
 
   if (studentId === null) {
     return (
@@ -94,7 +95,7 @@ export default function DashboardPage() {
       {overview.status === 'error' && (
         <ErrorMessage
           message={overview.message}
-          onRetry={() => setOverview({ status: 'loading' })}
+          onRetry={() => setOverviewReload((value) => value + 1)}
         />
       )}
 
@@ -289,6 +290,7 @@ function SemesterPlanPanel({
             <input
               type="number"
               min={1}
+              max={defaultMaxCredits}
               value={maxCredits}
               onChange={(event) => setMaxCredits(event.target.value)}
             />

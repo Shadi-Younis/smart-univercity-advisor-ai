@@ -138,109 +138,52 @@ class AgentServiceLazyConstructionTests(unittest.TestCase):
 
 
 class AgentServiceLoopTests(unittest.TestCase):
-    def test_create_planned_enrollment_call_executes_and_returns_tool_response(
-        self,
-    ) -> None:
-        enrollment_tool = FakeTool(
-            "create_planned_enrollment",
-            {
-                "success": True,
-                "data": {
-                    "enrollment": {
-                        "student_id": 1,
-                        "course_id": 2,
-                        "semester": "2027A",
-                        "status": "planned",
-                    }
-                },
-            },
+    def test_all_student_scoped_tools_reject_another_student_id(self) -> None:
+        tool_names = (
+            "get_student_profile",
+            "get_academic_summary",
+            "get_available_courses",
+            "get_course_recommendations",
+            "build_semester_plan",
+            "analyze_academic_risk",
         )
-        gemini_client = FakeGeminiClient(
-            [
-                FakeResponse(
-                    function_calls=[
-                        FakeFunctionCall(
-                            "create_planned_enrollment",
-                            {
-                                "student_id": 1,
-                                "course_id": 2,
-                                "semester": "2027A",
-                            },
-                        )
+
+        for tool_name in tool_names:
+            with self.subTest(tool_name=tool_name):
+                tool = FakeTool(tool_name)
+                gemini_client = FakeGeminiClient(
+                    [
+                        FakeResponse(
+                            function_calls=[
+                                FakeFunctionCall(tool_name, {"student_id": 2})
+                            ]
+                        ),
+                        FakeResponse(function_calls=None, text="Access denied."),
                     ]
-                ),
-                FakeResponse(
-                    function_calls=None,
-                    text="The course was added to your semester plan.",
-                ),
-            ]
-        )
-        service = AgentService(
-            gemini_client=gemini_client,
-            tool_manager=ToolManager([enrollment_tool]),
-        )
+                )
+                service = AgentService(
+                    gemini_client=gemini_client,
+                    tool_manager=ToolManager([tool]),
+                )
 
-        body, status = service.handle_query(
-            {
-                "student_id": 1,
-                "message": "Add course 2 to my 2027A semester plan.",
-            }
-        )
+                body, status = service.handle_query(
+                    {"student_id": 1, "message": "Inspect another student."}
+                )
 
-        self.assertEqual(status, 200)
-        self.assertEqual(body["tools_used"], ["create_planned_enrollment"])
-        self.assertEqual(
-            enrollment_tool.received_arguments,
-            {"student_id": 1, "course_id": 2, "semester": "2027A"},
-        )
-        tool_content = gemini_client.calls[1]["contents"][-1]
-        self.assertEqual(tool_content.role, "tool")
-        self.assertEqual(
-            tool_content.parts[0].function_response.response["success"],
-            True,
-        )
-        self.assertIn(
-            "only when the user explicitly asks",
-            gemini_client.calls[0]["system_instruction"],
-        )
-
-    def test_create_planned_enrollment_cannot_target_another_student(self) -> None:
-        enrollment_tool = FakeTool("create_planned_enrollment")
-        gemini_client = FakeGeminiClient(
-            [
-                FakeResponse(
-                    function_calls=[
-                        FakeFunctionCall(
-                            "create_planned_enrollment",
-                            {
-                                "student_id": 2,
-                                "course_id": 3,
-                                "semester": "2027A",
-                            },
-                        )
-                    ]
-                ),
-                FakeResponse(function_calls=None, text="I could not add it."),
-            ]
-        )
-        service = AgentService(
-            gemini_client=gemini_client,
-            tool_manager=ToolManager([enrollment_tool]),
-        )
-
-        body, status = service.handle_query(
-            {"student_id": 1, "message": "Add course 3 to my plan."}
-        )
-
-        self.assertEqual(status, 200)
-        self.assertIsNone(enrollment_tool.received_arguments)
-        response = (
-            gemini_client.calls[1]["contents"][-1]
-            .parts[0]
-            .function_response.response
-        )
-        self.assertFalse(response["success"])
-        self.assertIn("authenticated student", response["error"])
+                self.assertEqual(status, 200)
+                self.assertEqual(body["tools_used"], [tool_name])
+                self.assertIsNone(tool.received_arguments)
+                response = (
+                    gemini_client.calls[1]["contents"][-1]
+                    .parts[0]
+                    .function_response.response
+                )
+                self.assertFalse(response["success"])
+                self.assertIn("authorized student", response["error"])
+                self.assertNotIn(
+                    "different student_id",
+                    gemini_client.calls[0]["system_instruction"],
+                )
 
     def test_direct_answer_with_no_tool_calls(self) -> None:
         gemini_client = FakeGeminiClient(

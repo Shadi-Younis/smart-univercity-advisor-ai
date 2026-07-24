@@ -6,6 +6,7 @@ import unittest
 from typing import Any
 
 from app.ai.tool_manager import ToolManager
+from app.tools import get_default_tools
 
 
 class FakeTool:
@@ -108,6 +109,24 @@ class ToolManagerTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "unknown tool"):
             manager.execute("missing", {})
+
+    def test_default_registration_contains_exactly_eight_read_analysis_tools(
+        self,
+    ) -> None:
+        names = [tool.name for tool in get_default_tools()]
+        self.assertEqual(
+            names,
+            [
+                "get_student_profile",
+                "get_academic_summary",
+                "get_available_courses",
+                "get_course_recommendations",
+                "build_semester_plan",
+                "analyze_academic_risk",
+                "get_course_details",
+                "search_courses",
+            ],
+        )
 
     def test_empty_tool_name_is_rejected_by_execute(self) -> None:
         manager = ToolManager()

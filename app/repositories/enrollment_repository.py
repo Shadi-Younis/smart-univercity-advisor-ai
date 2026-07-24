@@ -70,6 +70,28 @@ class EnrollmentRepository:
 
         return [dict(row) for row in rows]
 
+    def get_semester_active_planned_credits(
+        self,
+        student_id: int,
+        semester: str,
+    ) -> int:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT COALESCE(SUM(c.credits), 0) AS total_credits
+                    FROM enrollments e
+                    JOIN courses c ON c.id = e.course_id
+                    WHERE e.student_id = %s
+                      AND e.semester = %s
+                      AND e.status IN ('active', 'planned')
+                    """,
+                    (student_id, semester),
+                )
+                row = cursor.fetchone()
+
+        return int(row["total_credits"])
+
     def has_passed_course(self, student_id: int, course_id: int) -> bool:
         with get_connection() as connection:
             with connection.cursor() as cursor:
@@ -201,13 +223,13 @@ class EnrollmentRepository:
                 cursor.execute(
                     """
                     UPDATE students s
-                    SET current_gpa = COALESCE((
+                    SET current_gpa = (
                         SELECT ROUND(AVG(g.grade), 2)
                         FROM enrollments e
                         JOIN grades g ON g.enrollment_id = e.id
                         WHERE e.student_id = s.id
                           AND e.status = 'completed'
-                    ), 0)
+                    )
                     FROM enrollments graded_enrollment
                     WHERE graded_enrollment.id = %s
                       AND s.id = graded_enrollment.student_id
@@ -217,9 +239,23 @@ class EnrollmentRepository:
 
         return dict(row)
 
-    def delete_by_id(self, enrollment_id: int) -> None:
+    def delete_by_id_and_recalculate_gpa(self, enrollment_id: int) -> bool:
         with get_connection() as connection:
             with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT student_id
+                    FROM enrollments
+                    WHERE id = %s
+                    FOR UPDATE
+                    """,
+                    (enrollment_id,),
+                )
+                enrollment = cursor.fetchone()
+                if enrollment is None:
+                    return False
+
+                student_id = enrollment["student_id"]
                 cursor.execute(
                     """
                     DELETE FROM enrollments
@@ -227,6 +263,22 @@ class EnrollmentRepository:
                     """,
                     (enrollment_id,),
                 )
+                cursor.execute(
+                    """
+                    UPDATE students s
+                    SET current_gpa = (
+                        SELECT ROUND(AVG(g.grade), 2)
+                        FROM enrollments e
+                        JOIN grades g ON g.enrollment_id = e.id
+                        WHERE e.student_id = s.id
+                          AND e.status = 'completed'
+                    )
+                    WHERE s.id = %s
+                    """,
+                    (student_id,),
+                )
+
+        return True
 
     def delete_planned_for_student(
         self,

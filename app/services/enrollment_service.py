@@ -34,10 +34,12 @@ class EnrollmentService:
         if len(semester) > 30:
             return {"error": "semester must be at most 30 characters"}, 400
 
-        if not self.student_repository.find_by_id(student_id):
+        student = self.student_repository.find_by_id(student_id)
+        if not student:
             return {"error": "Student not found"}, 404
 
-        if not self.course_repository.find_by_id(course_id):
+        course = self.course_repository.find_by_id(course_id)
+        if not course:
             return {"error": "Course not found"}, 404
 
         if self.enrollment_repository.has_passed_course(student_id, course_id):
@@ -56,6 +58,25 @@ class EnrollmentService:
             return {
                 "error": "Course prerequisites not satisfied",
                 "missing_prerequisites": missing_prerequisites,
+            }, 400
+
+        current_semester_credits = (
+            self.enrollment_repository.get_semester_active_planned_credits(
+                student_id,
+                semester,
+            )
+        )
+        if current_semester_credits + course["credits"] > student[
+            "max_weekly_credits"
+        ]:
+            return {
+                "error": (
+                    "Adding this course would exceed the student's configured "
+                    "credit limit for this semester"
+                ),
+                "current_credits": current_semester_credits,
+                "course_credits": course["credits"],
+                "max_credits": student["max_weekly_credits"],
             }, 400
 
         enrollment = self.enrollment_repository.create_planned(
@@ -140,10 +161,12 @@ class EnrollmentService:
         }, 200
 
     def delete_enrollment(self, enrollment_id: int) -> tuple[dict[str, Any], int]:
-        if not self.enrollment_repository.find_by_id(enrollment_id):
+        deleted = self.enrollment_repository.delete_by_id_and_recalculate_gpa(
+            enrollment_id
+        )
+        if not deleted:
             return {"error": "Enrollment not found"}, 404
 
-        self.enrollment_repository.delete_by_id(enrollment_id)
         return {"message": "Enrollment deleted successfully"}, 200
 
     def _get_missing_prerequisites(

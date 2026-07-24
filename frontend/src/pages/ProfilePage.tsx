@@ -26,6 +26,7 @@ export default function ProfilePage() {
   const [saveError, setSaveError] = useState('')
   const [saveNotice, setSaveNotice] = useState('')
   const [saving, setSaving] = useState(false)
+  const [profileReload, setProfileReload] = useState(0)
 
   useEffect(() => {
     if (studentId === null || !token) return
@@ -57,7 +58,7 @@ export default function ProfilePage() {
     return () => {
       ignore = true
     }
-  }, [studentId, token, logout, navigate])
+  }, [studentId, token, logout, navigate, profileReload])
 
   async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -109,7 +110,10 @@ export default function ProfilePage() {
       {state.status === 'loading' && <LoadingState label="Loading your profile..." />}
 
       {state.status === 'error' && (
-        <ErrorMessage message={state.message} onRetry={() => setState({ status: 'loading' })} />
+        <ErrorMessage
+          message={state.message}
+          onRetry={() => setProfileReload((value) => value + 1)}
+        />
       )}
 
       {state.status === 'loaded' && (

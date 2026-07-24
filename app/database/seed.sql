@@ -23,18 +23,18 @@ VALUES
 ('Prof. Gil Barak', 'gil.barak@example.com', 'Computer Science', 4.6);
 
 INSERT INTO students
-(user_id, student_number, department, year_level, current_gpa, max_weekly_credits)
+(user_id, student_number, department, year_level, max_weekly_credits)
 VALUES
-((SELECT id FROM users WHERE email = 'adam@example.com'), 'S2026001', 'Computer Science', 3, 86.50, 18),
-((SELECT id FROM users WHERE email = 'sara@example.com'), 'S2026002', 'Computer Science', 2, 58.20, 16),
-((SELECT id FROM users WHERE email = 'noa@example.com'), 'S2026003', 'Computer Science', 2, 78.40, 18),
-((SELECT id FROM users WHERE email = 'daniel@example.com'), 'S2026004', 'Computer Science', 3, 91.00, 20),
-((SELECT id FROM users WHERE email = 'maya.student@example.com'), 'S2026005', 'Computer Science', 1, 72.00, 16),
-((SELECT id FROM users WHERE email = 'omer@example.com'), 'S2026006', 'Computer Science', 4, 83.70, 18),
-((SELECT id FROM users WHERE email = 'lian@example.com'), 'S2026007', 'Computer Science', 2, 66.30, 14),
-((SELECT id FROM users WHERE email = 'yaron@example.com'), 'S2026008', 'Computer Science', 3, 74.80, 16),
-((SELECT id FROM users WHERE email = 'tamar@example.com'), 'S2026009', 'Computer Science', 1, 88.10, 18),
-((SELECT id FROM users WHERE email = 'eitan@example.com'), 'S2026010', 'Computer Science', 4, 79.20, 20);
+((SELECT id FROM users WHERE email = 'adam@example.com'), 'S2026001', 'Computer Science', 3, 18),
+((SELECT id FROM users WHERE email = 'sara@example.com'), 'S2026002', 'Computer Science', 2, 16),
+((SELECT id FROM users WHERE email = 'noa@example.com'), 'S2026003', 'Computer Science', 2, 18),
+((SELECT id FROM users WHERE email = 'daniel@example.com'), 'S2026004', 'Computer Science', 3, 20),
+((SELECT id FROM users WHERE email = 'maya.student@example.com'), 'S2026005', 'Computer Science', 1, 16),
+((SELECT id FROM users WHERE email = 'omer@example.com'), 'S2026006', 'Computer Science', 4, 18),
+((SELECT id FROM users WHERE email = 'lian@example.com'), 'S2026007', 'Computer Science', 2, 14),
+((SELECT id FROM users WHERE email = 'yaron@example.com'), 'S2026008', 'Computer Science', 3, 16),
+((SELECT id FROM users WHERE email = 'tamar@example.com'), 'S2026009', 'Computer Science', 1, 18),
+((SELECT id FROM users WHERE email = 'eitan@example.com'), 'S2026010', 'Computer Science', 4, 20);
 
 INSERT INTO courses
 (code, name, department, credits, difficulty_level, estimated_weekly_hours, description, instructor_id)
@@ -166,3 +166,12 @@ JOIN enrollments e
     ON e.student_id = s.id
     AND e.course_id = c.id
     AND e.semester = grade_data.semester;
+
+UPDATE students s
+SET current_gpa = (
+    SELECT ROUND(AVG(g.grade), 2)
+    FROM enrollments e
+    JOIN grades g ON g.enrollment_id = e.id
+    WHERE e.student_id = s.id
+      AND e.status = 'completed'
+);

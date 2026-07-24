@@ -1,342 +1,333 @@
 # Smart University Advisor AI
 
-Smart University Advisor AI is a Flask backend for an agentic academic advisor that answers student-specific questions from a real PostgreSQL database. It uses Gemini function calling to retrieve profiles, academic history, course eligibility, recommendations, semester plans, and risk analysis instead of inventing academic data.
+Smart University Advisor AI is a Flask, React, Gemini, and PostgreSQL application
+for student-specific course advising. Its AI agent uses function tools to read
+real academic data rather than inventing profiles, prerequisites, recommendations,
+semester plans, or risk results.
 
-## Table of contents
+## Architecture
 
-- [Architecture overview](#architecture-overview)
-- [Database schema and ERD](#database-schema-and-erd)
-- [API endpoints](#api-endpoints)
-- [AI agent and function tools](#ai-agent-and-function-tools)
-- [Authentication](#authentication)
-- [Student-managed data and official academic records](#student-managed-data-and-official-academic-records)
-- [Setup](#setup)
-- [Docker setup](#docker-setup)
-- [Running tests](#running-tests)
-- [Environment variables](#environment-variables)
-- [Frontend](#frontend)
-- [Known limitations](#known-limitations)
+Backend requests follow:
 
-## Architecture overview
-
-HTTP requests flow through a layered `Controller -> Service -> Repository -> Database` architecture: controllers handle Flask request/response concerns, services contain application logic, repositories execute PostgreSQL queries, and the database enforces relational integrity. The separate AI layer combines `GeminiClient`, `ToolManager`, and the registered `FunctionTools`; Gemini selects tools, the manager validates and dispatches calls, and tool results are returned to Gemini until it produces a grounded answer.
-
-## Database schema and ERD
-
-The schema is defined in [`app/database/schema.sql`](app/database/schema.sql) and contains seven tables.
-
-```mermaid
-erDiagram
-    USERS {
-        BIGSERIAL id PK
-        VARCHAR(120) name
-        VARCHAR(180) email UK
-        VARCHAR(255) password_hash
-        VARCHAR(30) role
-        TIMESTAMP created_at
-    }
-
-    INSTRUCTORS {
-        BIGSERIAL id PK
-        VARCHAR(120) name
-        VARCHAR(180) email UK
-        VARCHAR(120) department
-        NUMERIC rating "NUMERIC(2,1), default 0"
-    }
-
-    STUDENTS {
-        BIGSERIAL id PK
-        BIGINT user_id FK,UK
-        VARCHAR(50) student_number UK
-        VARCHAR(120) department
-        INT year_level
-        NUMERIC current_gpa "NUMERIC(5,2), default 0"
-        INT max_weekly_credits "default 20"
-    }
-
-    COURSES {
-        BIGSERIAL id PK
-        VARCHAR(30) code UK
-        VARCHAR(160) name
-        VARCHAR(120) department
-        INT credits
-        VARCHAR(30) difficulty_level
-        INT estimated_weekly_hours
-        TEXT description
-        BIGINT instructor_id FK
-    }
-
-    COURSE_PREREQUISITES {
-        BIGSERIAL id PK
-        BIGINT course_id FK
-        BIGINT prerequisite_course_id FK
-        NUMERIC minimum_grade "NUMERIC(5,2), default 60"
-    }
-
-    ENROLLMENTS {
-        BIGSERIAL id PK
-        BIGINT student_id FK
-        BIGINT course_id FK
-        VARCHAR(30) semester
-        VARCHAR(30) status
-        TIMESTAMP enrolled_at
-    }
-
-    GRADES {
-        BIGSERIAL id PK
-        BIGINT enrollment_id FK,UK
-        NUMERIC grade "NUMERIC(5,2)"
-        BOOLEAN passed
-        TIMESTAMP graded_at
-    }
-
-    USERS ||--o| STUDENTS : has_profile
-    INSTRUCTORS o|--o{ COURSES : teaches
-    COURSES ||--o{ COURSE_PREREQUISITES : target_course
-    COURSES ||--o{ COURSE_PREREQUISITES : prerequisite
-    STUDENTS ||--o{ ENROLLMENTS : has
-    COURSES ||--o{ ENROLLMENTS : includes
-    ENROLLMENTS ||--o| GRADES : receives
+```text
+Controller -> Service -> Repository -> PostgreSQL
 ```
+
+Controllers handle HTTP and authorization, services contain business rules, and
+repositories contain SQL. AI requests follow:
+
+```text
+React chat -> /agent/query -> AgentService -> Gemini
+                                      -> ToolManager -> Tool -> Service
+```
+
+Gemini has read and analysis tools only. Adding courses is performed through the
+authenticated My Plan REST workflow, not through an AI mutation tool.
+
+## Database
+
+The schema in [`app/database/schema.sql`](app/database/schema.sql) contains seven
+tables:
 
 | Table | Purpose |
 |---|---|
-| `users` | Stores identities, password hashes, roles, and account creation times. |
-| `instructors` | Stores instructor contact details, departments, and ratings. |
-| `students` | Extends a user with a student number, academic profile, GPA, and credit limit. |
-| `courses` | Stores catalog details, workload, difficulty, description, and optional instructor assignment. |
-| `course_prerequisites` | Models directed course prerequisites and their minimum passing grades. |
-| `enrollments` | Records a student's course registration for a semester and its status. |
-| `grades` | Stores the optional one-to-one grade and pass result for an enrollment. |
+| `users` | Accounts, bcrypt password hashes, and roles |
+| `students` | Student number, department, year level, GPA, and credit limit |
+| `instructors` | Instructor details |
+| `courses` | Catalog, credit, difficulty, and workload data |
+| `course_prerequisites` | Required courses and minimum grades |
+| `enrollments` | Planned, active, completed, or dropped course attempts |
+| `grades` | Official grade and pass result for an enrollment |
 
-The schema also constrains user roles to `student`, `advisor`, or `admin`; difficulty to `easy`, `medium`, or `hard`; enrollment status to `planned`, `active`, `completed`, or `dropped`; and GPA/grade/rating/credit values to their declared ranges. A course cannot require itself, prerequisite pairs are unique, and each `(student_id, course_id, semester)` enrollment is unique.
+The schema has seven foreign keys. It enforces valid roles, course difficulty,
+enrollment status, numeric ranges, unique prerequisite pairs, and one enrollment
+per `(student_id, course_id, semester)`.
 
-GPA uses the existing 0–100 percentage scale and is the rounded arithmetic mean
-of all grades on completed enrollments, including failed attempts; a student with
-no graded completed courses has a GPA of `0`. A grade of 60 is passing. Passed
-courses cannot be retaken, while a completed failed course may be retaken and
-does not satisfy prerequisites. Active and planned courses cannot be enrolled
-again and are excluded from availability, recommendations, and new semester
-plans; planned courses never satisfy prerequisites.
+GPA uses a 0-100 scale and is the rounded arithmetic mean of grades on completed
+enrollments, including failed attempts. A grade of 60 is passing. When no graded
+completed enrollment exists, `current_gpa` is `NULL` and the frontend displays
+**Not available**. Missing GPA is not treated as a failing GPA in recommendations
+or risk analysis.
+
+Passed courses cannot be retaken. A completed failed course can be retaken in a
+later semester and does not satisfy prerequisites. Planned courses do not satisfy
+prerequisites.
+
+## Authentication and authorization
+
+Registration always creates a `student` user and its linked student profile in
+one transaction. The default profile is:
+
+- Department: `Undeclared`
+- Year level: `1`
+- GPA: unavailable
+- Maximum credit limit: `20`
+
+Login returns a signed HS256 JWT containing `user_id`, `email`, `role`, and the
+linked `student_id`. Tokens expire after 24 hours.
+
+Students may access only their own student records. The self-service endpoints
+derive identity from the JWT and do not trust `student_id` from a request body.
+Advisors and admins may access student read endpoints and are the only roles
+allowed to create official enrollments, record grades, or delete official
+enrollments.
+
+The AI endpoint authorizes its top-level `student_id`, and every student-scoped
+tool call must use that same ID.
+
+## Student-managed data and official records
+
+### Students can
+
+- Update department, year level, and maximum credit limit.
+- Browse the course catalog and eligible courses.
+- Request course recommendations and semester-plan previews.
+- Run academic-risk analysis.
+- List, add, and remove their own planned enrollments through My Plan.
+- Ask the AI advisor to read and analyze their academic data.
+
+Adding a planned course reuses `EnrollmentService`. It enforces prerequisites,
+passed-course restrictions, duplicate and retake rules, and the configured
+per-semester credit limit.
+
+### Admins and advisors manage
+
+- Official grades.
+- Completed and failed course attempts.
+- Previous academic history and verified transfer credit.
+- Corrections to official academic records.
+
+Students cannot edit grades, GPA, completed courses, or prerequisite history
+because those records determine eligibility, credit completion, retake rules, and
+academic standing.
+
+There is currently no admin/advisor frontend or dedicated bulk transcript import.
+Staff operations use the protected enrollment API. A full staff interface remains
+outside the current student-focused scope.
+
+### New student workflow
+
+1. Register and log in.
+2. Open Profile and complete department, year level, and credit limit.
+3. Browse eligible courses.
+4. Use recommendations or build a semester-plan preview.
+5. Add selected eligible courses through My Plan.
+6. Ask the AI to inspect the profile, available courses, plan options, or risk.
+
+With no prior history, prerequisite-dependent courses remain unavailable and GPA
+is shown as Not available.
+
+### Existing or transferred student workflow
+
+1. Register and complete the editable Profile fields.
+2. Contact an admin or advisor.
+3. Provide the required transcript or transfer documentation.
+4. Staff verifies and records official history.
+5. Use recommendations and planning after the verified records are available.
+
+Until staff enters that history, it cannot satisfy prerequisites or contribute to
+GPA.
 
 ## API endpoints
 
-The current Flask application registers 14 application routes.
+The Flask application exposes 18 route operations.
+
+### Authentication
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/auth/register` | Register a hashed-password user account with the forced `student` role. |
-| `POST` | `/auth/login` | Validate credentials and return a signed JWT plus user information. |
-| `POST` | `/agent/query` | Ask Gemini an advising question for a `student_id`; requires a bearer token, and students may only query their own `student_id`. |
-| `GET` | `/courses` | Search courses by optional department, difficulty, credits, or instructor filters. |
-| `GET` | `/courses/<int:course_id>/details` | Retrieve one course with its instructor and prerequisites. |
-| `POST` | `/enrollments` | Create an enrollment; restricted to advisor and admin tokens. |
-| `PATCH` | `/enrollments/<int:enrollment_id>/grade` | Create or update an enrollment grade; restricted to advisor and admin tokens. |
-| `DELETE` | `/enrollments/<int:enrollment_id>` | Delete an enrollment; restricted to advisor and admin tokens. |
-| `GET` | `/students/<int:student_id>/profile` | Retrieve a student's identity and academic profile. |
-| `GET` | `/students/<int:student_id>/academic-summary` | Summarize completed, active, and failed courses, completed credits, and GPA. |
-| `GET` | `/students/<int:student_id>/available-courses` | List courses whose prerequisites the student satisfies and is not already taking or finished. |
-| `POST` | `/students/<int:student_id>/course-recommendations` | Rank eligible courses using GPA and optional difficulty/count preferences. |
-| `POST` | `/students/<int:student_id>/semester-plan` | Build a course plan within the student's requested or configured credit limit. |
-| `POST` | `/students/<int:student_id>/risk-analysis` | Assess the academic risk of a supplied course selection. |
+| `POST` | `/auth/register` | Register a student account and linked profile |
+| `POST` | `/auth/login` | Verify credentials and return JWT plus user |
 
-## AI agent and function tools
+### Courses
 
-`ToolManager` registers the following nine functions. The descriptions below are the tools' actual `description` attributes in `app/tools/`.
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/courses` | Search the catalog |
+| `GET` | `/courses/<course_id>/details` | Course, instructor, and prerequisites |
 
-- `get_student_profile` - Return the academic profile of a student, including name, department, year level, GPA, student number, email, and maximum weekly credits.
-- `get_academic_summary` - Return a student's academic summary, including completed, active, and failed course counts, completed credits, and current GPA.
-- `get_available_courses` - Return the courses a student has not completed or is not currently enrolled in and whose prerequisites the student has satisfied.
-- `get_course_recommendations` - Return ranked course recommendations for a student based on their current GPA, available courses, and an optional preferred difficulty.
-- `build_semester_plan` - Build a semester course plan for a student that fits within their weekly credit limit, optionally favoring a preferred difficulty.
-- `analyze_academic_risk` - Analyze the academic risk of a specific set of courses for a student, based on their GPA, weekly credit limit, and course difficulty mix.
-- `get_course_details` - Return the full details of a course, including its instructor and prerequisites.
-- `search_courses` - Search the course catalog with optional filters for department, difficulty, credits, and instructor.
-- `create_planned_enrollment` - Add a course to a student's semester plan with planned status, only after the user explicitly requests that specific enrollment.
+Course catalog routes are public.
 
-### Illustrative chained scenario
+### Student reads and analysis
 
-The preceding live-verification commit does not store its live HTTP response, so this is a clearly labeled illustrative example based on the repository's tested semester-plan-plus-risk sequence.
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/students/<student_id>/profile` | Profile and academic identity |
+| `GET` | `/students/<student_id>/academic-summary` | GPA, credits, and status counts |
+| `GET` | `/students/<student_id>/available-courses` | Currently eligible courses |
+| `POST` | `/students/<student_id>/course-recommendations` | Ranked eligible courses |
+| `POST` | `/students/<student_id>/semester-plan` | Credit-limited plan preview |
+| `POST` | `/students/<student_id>/risk-analysis` | Risk for selected courses |
 
-Request:
+### Student self-service
 
-```http
-POST /agent/query
-Content-Type: application/json
-Authorization: Bearer <token>
+| Method | Path | Purpose |
+|---|---|---|
+| `PATCH` | `/students/me/profile` | Update department, year, and credit limit |
+| `GET` | `/students/me/planned-enrollments` | List the JWT student's plan |
+| `POST` | `/students/me/planned-enrollments` | Add an eligible planned course |
+| `DELETE` | `/students/me/planned-enrollments/<enrollment_id>` | Remove an owned planned course |
 
-{
-  "student_id": 1,
-  "message": "Build me a semester plan and tell me if it is risky."
-}
-```
+### Official enrollment records
 
-Gemini can first inspect the student's profile, find eligible courses, build a credit-limited plan, and then evaluate that exact selection. The tested tool order is:
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/enrollments` | Create an enrollment; advisor/admin only |
+| `PATCH` | `/enrollments/<enrollment_id>/grade` | Record/update grade; advisor/admin only |
+| `DELETE` | `/enrollments/<enrollment_id>` | Delete and recalculate GPA; advisor/admin only |
 
-```text
-get_student_profile
--> get_available_courses
--> build_semester_plan
--> analyze_academic_risk
-```
+### AI
 
-The successful response therefore reports:
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/agent/query` | Authenticated Gemini advising request |
 
-```json
-{
-  "tools_used": [
-    "get_student_profile",
-    "get_available_courses",
-    "build_semester_plan",
-    "analyze_academic_risk"
-  ]
-}
-```
+## Gemini tools
 
-## Authentication
+The agent exposes eight read and analysis tools:
 
-The current repository implements Register/Login/JWT authentication, so the earlier no-auth scope description does not match the checked-in application. Registration always creates a `student`-role user, creates its linked student profile with a generated student number and neutral default academic values, and never trusts a client-supplied role; login returns a JWT containing the user identity, role, and associated `student_id`. All six `/students/<int:student_id>/...` routes require a bearer token: a student may access only their own ID, while advisors and admins may access any student. The three enrollment mutation routes also require a token and permit only advisors or admins. `/agent/query` also requires a bearer token and applies the same access rule: a student may only query their own `student_id`, while advisors and admins may query any `student_id`. Only the course routes remain public.
+1. `get_student_profile`
+2. `get_academic_summary`
+3. `get_available_courses`
+4. `get_course_recommendations`
+5. `build_semester_plan`
+6. `analyze_academic_risk`
+7. `get_course_details`
+8. `search_courses`
 
-## Student-managed data and official academic records
+The manual function-call loop preserves model function-call content, returns
+function responses using Gemini tool content, supports multiple responses in one
+tool turn, and stops after six tool-call steps.
 
-The application separates student planning preferences from official academic records. Students manage information needed to produce useful plans, while admins and advisors maintain data that represents verified academic outcomes.
+A useful demonstration prompt is:
 
-### Student responsibilities
+> Inspect my profile and available courses, build a plan of at most 8 credits,
+> and analyze its risk.
 
-After registering and signing in, a student can:
+This can exercise four tools in one grounded chain without changing the database.
 
-- Update their department, year level, and maximum weekly credit limit.
-- Browse courses for which they are currently eligible.
-- Add eligible courses to their semester plan with `planned` status.
-- List and remove their own planned courses.
-- Use AI recommendations, semester-plan previews, and academic-risk analysis.
+## Frontend
 
-All student-managed changes are scoped to the `student_id` in the authenticated JWT. The application does not trust a `student_id` supplied in a request body, and students cannot modify another student's profile or plan.
+The React/Vite frontend contains:
 
-### Admin and advisor responsibilities
+- Register
+- Login
+- Dashboard
+- Courses and risk analysis
+- Profile and academic setup
+- My Plan
+- AI Advisor chat
 
-Admins and advisors are responsible for verified institutional data, including:
-
-- Recording official grades.
-- Marking course attempts as completed or failed through the official grading process.
-- Importing previous academic history.
-- Verifying transferred courses and credits.
-- Correcting official academic records when authorized evidence supports a change.
-
-Students cannot directly edit grades, GPA, completed courses, or prerequisite history. Those values determine degree progress, course eligibility, prerequisite satisfaction, retake rules, and academic-risk results. Allowing self-service changes would let unverified data bypass academic policy. GPA is therefore derived from official graded enrollments, and completed or failed course history must be recorded or corrected by authorized staff.
-
-### Workflow: new student with no previous academic history
-
-1. Register and log in.
-2. Open the Profile page and enter the department, year level, and weekly credit limit.
-3. Browse eligible courses. With no completed-course history, courses requiring prerequisites remain unavailable.
-4. Add eligible courses to My Plan or ask the AI to add a specific course for a specific semester.
-5. Remove or revise planned courses as needed, then use recommendations, semester planning, and risk analysis to review the proposed workload.
-
-Until the student receives an official grade, GPA is shown as unavailable and is not treated as a failing GPA in recommendations or risk analysis.
-
-### Workflow: existing or transferred student
-
-1. Register, log in, and complete the editable Profile fields.
-2. Contact an admin or academic advisor before relying on course eligibility or recommendations.
-3. Provide the institutionally required transcript or transfer-credit documentation.
-4. The admin or advisor imports and verifies completed courses, failed attempts, transferred courses, credits, grades, and prerequisite history.
-5. After the official records are updated, the student reviews eligible courses and manages their planned semester courses normally.
-
-Until previous academic history is verified and entered, the system cannot use those courses to satisfy prerequisites or calculate an authoritative GPA, so recommendations may be incomplete.
+Authenticated state is stored locally and protected routes redirect signed-out
+users to Login. Student IDs come from the authenticated login response rather than
+manual UI input.
 
 ## Setup
 
-### Prerequisites
+### Requirements
 
-- Git.
-- Docker with Docker Compose v2 (`docker compose`).
-- A Gemini API key.
-- Optional for running tests outside Docker: Python 3.13 and `pip`.
-- Optional for generating a secret: OpenSSL.
+- Docker Desktop with Docker Compose v2
+- Node.js and npm
+- A Gemini API key
+- Optional for local backend tests: Python 3.13
 
-### Clone and configure
+Copy the environment template:
 
 ```sh
-git clone https://github.com/Shadi-Younis/smart-univercity-advisor-ai.git
-cd smart-univercity-advisor-ai
 cp .env.example .env
 ```
 
-Fill in `.env` before starting:
+On PowerShell:
 
-- `GEMINI_API_KEY` must contain a real Google API key, normally a 39-character value beginning with `AIzaSy`; do not retain the placeholder.
-- `GEMINI_MODEL` selects the Gemini model used by the agent.
-- Generate a strong `JWT_SECRET` with `openssl rand -hex 32`.
-- `DATABASE_URL` is for running Flask directly outside Docker Compose. Compose constructs its own connection URL from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`, which may also be set in `.env` to override their Compose defaults.
-
-Start the application and PostgreSQL database with the single required command:
-
-```sh
-docker compose up
+```powershell
+Copy-Item .env.example .env
 ```
 
-The API is exposed at `http://localhost:5000`, and PostgreSQL is exposed at `localhost:5432`.
+Set a real `GEMINI_API_KEY` and a strong random `JWT_SECRET`. Never commit `.env`.
 
-### Run tests locally
+### Run backend and PostgreSQL
 
-Create and activate a virtual environment using the command appropriate for your shell, then install the pinned dependencies:
+From the repository root:
 
 ```sh
-python -m venv .venv
-pip install -r requirements.txt
+docker compose up -d --build
 ```
 
-Run the full unit-test suite with:
+Flask is available at `http://localhost:5000`; PostgreSQL is exposed on port 5432.
+
+To run Flask directly instead of Docker:
 
 ```sh
-python -m unittest discover -s tests -v
+py -3.13 -m pip install -r requirements.txt
+py -3.13 -m flask --app app.main run --host=0.0.0.0 --port=5000
 ```
 
-## Docker setup
+### Run the frontend
 
-After creating `.env` from `.env.example` and setting a strong `JWT_SECRET`, build and start the complete stack:
+In a second terminal:
 
 ```sh
-docker compose up --build
+cd frontend
+npm install
+npm run dev
 ```
 
-Compose passes `JWT_SECRET` into Flask and builds its Docker-only database URL from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`.
+Open the URL printed by Vite, normally `http://localhost:5173`.
 
-## Running tests
+If PowerShell blocks `npm.ps1`, use:
+
+```powershell
+cmd /c "npm install"
+cmd /c "npm run dev"
+```
+
+Vite proxies `/auth`, `/agent`, `/students`, `/courses`, and `/enrollments` to
+Flask on port 5000.
+
+### Run tests
+
+Backend unit tests:
 
 ```sh
-python -m unittest discover -s tests -v
+py -3.13 -m unittest discover -s tests -v
+py -3.13 -m compileall -q app tests
+```
+
+Docker-backed PostgreSQL regressions:
+
+```powershell
+$env:RUN_POSTGRES_TESTS = "1"
+$env:POSTGRES_TEST_DATABASE_URL = "postgresql://advisor:advisor_password@localhost:5432/smart_university_advisor"
+py -3.13 -m unittest tests.test_postgres_regressions -v
+```
+
+Frontend checks:
+
+```sh
+cd frontend
+npm run lint
+npm run build
 ```
 
 ## Environment variables
 
-Copy `.env.example` to `.env`; `.env` is ignored by Git. Required values are:
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Direct local Flask/PostgreSQL connection |
+| `GEMINI_API_KEY` | Google Gemini credential |
+| `GEMINI_MODEL` | Gemini model name |
+| `JWT_SECRET` | JWT signing secret |
+| `FLASK_ENV` | Flask environment label |
 
-```env
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/smart_university_advisor
-GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-3.1-flash-lite
-JWT_SECRET=generate_a_strong_random_secret
-FLASK_ENV=development
-PORT=5000
-```
+Docker Compose constructs the Flask database URL from `POSTGRES_USER`,
+`POSTGRES_PASSWORD`, and `POSTGRES_DB`.
 
-## Frontend
+## Current limitations
 
-The React/Vite client provides registration, login, and an authenticated agent-chat interface. Its development server proxies `/agent` and `/auth` to Flask on port 5000. Build it with:
-
-```sh
-cd frontend
-npm ci
-npm run build
-```
-
-The chat page at `/chat` is only reachable while logged in (unauthenticated visitors are redirected to `/login`); it sends the authenticated user's own `student_id` from the JWT-backed session, with no manual student ID input, and attaches the token as `Authorization: Bearer <token>` on every `/agent/query` request. Signed-in users whose account has no linked `student_id` (e.g. some staff accounts) see a controlled message instead of the chat form.
-
-## Known limitations
-
-- Live Gemini execution requires a valid user-supplied Gemini credential; no real key is committed to this repository.
-- Student, enrollment, and agent routes enforce JWT authorization; only the course routes are intentionally public.
-- New registrations receive an `Undeclared`, first-year student profile with neutral defaults; no profile-edit endpoint is currently implemented.
-- The Compose path constructs `DATABASE_URL` from PostgreSQL Compose variables rather than using the local-development value in `.env`.
+- No admin/advisor frontend.
+- No bulk transcript or transfer-credit import.
+- No API transition from planned to active; active examples currently come from seed data.
+- Chat requests are independent; previous displayed messages are not sent as conversation context.
+- Department and year level are profile data but do not currently influence recommendation ranking.
+- Existing Docker volumes are not automatically migrated when `schema.sql` changes.
+- Live AI use requires a valid Gemini key and network access.

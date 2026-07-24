@@ -187,8 +187,8 @@ class StudentService:
                     "available yet, so it was not used for ranking."
                     if current_gpa is None
                     else (
-                        "Recommended because it matches your academic level and "
-                        "prerequisites are satisfied."
+                        "Recommended because prerequisites are satisfied and it "
+                        "fits the selected difficulty preferences."
                     )
                 ),
             }
@@ -214,6 +214,13 @@ class StudentService:
             return {"error": "max_credits must be numeric"}, 400
         if not math.isfinite(max_credits) or max_credits < 1:
             return {"error": "max_credits must be a finite number of at least 1"}, 400
+        if max_credits > student["max_weekly_credits"]:
+            return {
+                "error": (
+                    "max_credits cannot exceed the student's configured "
+                    "credit limit"
+                )
+            }, 400
 
         preferred_difficulty = data.get("preferred_difficulty")
         if preferred_difficulty:

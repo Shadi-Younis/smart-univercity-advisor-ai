@@ -328,6 +328,24 @@ class DatabaseAndFrontendContractTests(unittest.TestCase):
         self.assertIn("Add to plan", plan)
         self.assertIn("Remove", plan)
 
+    def test_dashboard_and_profile_retries_trigger_new_load_effects(self) -> None:
+        dashboard = (
+            ROOT / "frontend/src/pages/DashboardPage.tsx"
+        ).read_text(encoding="utf-8")
+        profile = (ROOT / "frontend/src/pages/ProfilePage.tsx").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("setOverviewReload((value) => value + 1)", dashboard)
+        self.assertIn(
+            "[studentId, token, logout, navigate, overviewReload]",
+            dashboard,
+        )
+        self.assertIn("setProfileReload((value) => value + 1)", profile)
+        self.assertIn(
+            "[studentId, token, logout, navigate, profileReload]",
+            profile,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
