@@ -3,6 +3,7 @@ import type {
   AcademicSummary,
   AvailableCourse,
   CourseRecommendationsResponse,
+  PlannedEnrollmentsResponse,
   RiskAnalysisResponse,
   SemesterPlanResponse,
   StudentProfile,
@@ -11,6 +12,53 @@ import type { DifficultyLevel } from '../types/course'
 
 export function getProfile(studentId: number, token: string) {
   return apiRequest<StudentProfile>(`/students/${studentId}/profile`, { token })
+}
+
+export function updateOwnProfile(
+  token: string,
+  profile: {
+    department: string
+    yearLevel: number
+    maxWeeklyCredits: number
+  },
+) {
+  return apiRequest<{ message: string; profile: StudentProfile }>('/students/me/profile', {
+    method: 'PATCH',
+    token,
+    body: {
+      department: profile.department,
+      year_level: profile.yearLevel,
+      max_weekly_credits: profile.maxWeeklyCredits,
+    },
+  })
+}
+
+export function getOwnPlannedEnrollments(token: string) {
+  return apiRequest<PlannedEnrollmentsResponse>('/students/me/planned-enrollments', {
+    token,
+  })
+}
+
+export function createOwnPlannedEnrollment(
+  token: string,
+  courseId: number,
+  semester: string,
+) {
+  return apiRequest<{ message: string; enrollment: PlannedEnrollmentsResponse['enrollments'][number] }>(
+    '/students/me/planned-enrollments',
+    {
+      method: 'POST',
+      token,
+      body: { course_id: courseId, semester },
+    },
+  )
+}
+
+export function deleteOwnPlannedEnrollment(token: string, enrollmentId: number) {
+  return apiRequest<{ message: string }>(
+    `/students/me/planned-enrollments/${enrollmentId}`,
+    { method: 'DELETE', token },
+  )
 }
 
 export function getAcademicSummary(studentId: number, token: string) {

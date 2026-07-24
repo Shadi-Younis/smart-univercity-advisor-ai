@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { getAcademicSummary, getProfile } from '../services/studentApi'
+import { getAcademicSummary, getProfile, updateOwnProfile } from '../services/studentApi'
 import { isAuthError } from '../services/api'
 import LoadingState from '../components/LoadingState'
 import ErrorMessage from '../components/ErrorMessage'
@@ -19,6 +20,12 @@ export default function ProfilePage() {
   const studentId = user?.student_id ?? null
 
   const [state, setState] = useState<ProfileState>({ status: 'loading' })
+  const [department, setDepartment] = useState('')
+  const [yearLevel, setYearLevel] = useState('')
+  const [maxWeeklyCredits, setMaxWeeklyCredits] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const [saveNotice, setSaveNotice] = useState('')
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (studentId === null || !token) return
@@ -30,6 +37,9 @@ export default function ProfilePage() {
       .then(([profile, summary]) => {
         if (ignore) return
         setState({ status: 'loaded', profile, summary })
+        setDepartment(profile.department === 'Undeclared' ? '' : profile.department)
+        setYearLevel(String(profile.year_level))
+        setMaxWeeklyCredits(String(profile.max_weekly_credits))
       })
       .catch((error: unknown) => {
         if (ignore) return
@@ -48,6 +58,40 @@ export default function ProfilePage() {
       ignore = true
     }
   }, [studentId, token, logout, navigate])
+
+  async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!token) return
+    const parsedYearLevel = Number(yearLevel)
+    const parsedMaxCredits = Number(maxWeeklyCredits)
+    if (
+      !department.trim() ||
+      !Number.isInteger(parsedYearLevel) ||
+      !Number.isInteger(parsedMaxCredits)
+    ) {
+      setSaveError('Complete all profile fields with valid whole numbers.')
+      return
+    }
+
+    setSaving(true)
+    setSaveError('')
+    setSaveNotice('')
+    try {
+      const response = await updateOwnProfile(token, {
+        department: department.trim(),
+        yearLevel: parsedYearLevel,
+        maxWeeklyCredits: parsedMaxCredits,
+      })
+      if (state.status === 'loaded') {
+        setState({ ...state, profile: response.profile })
+      }
+      setSaveNotice('Academic profile updated.')
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Unable to update your profile.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   if (studentId === null) {
     return (
@@ -100,8 +144,60 @@ export default function ProfilePage() {
             </dl>
           </section>
 
+          <section className="panel">
+            <h2>Academic profile setup</h2>
+            <p className="section-copy">
+              Keep these details current so plans and recommendations use the right limits.
+            </p>
+            <form className="profile-form" onSubmit={handleSaveProfile}>
+              <label>
+                Department
+                <input
+                  value={department}
+                  maxLength={120}
+                  placeholder="e.g. Computer Science"
+                  onChange={(event) => setDepartment(event.target.value)}
+                />
+              </label>
+              <label>
+                Year level
+                <input
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={yearLevel}
+                  onChange={(event) => setYearLevel(event.target.value)}
+                />
+              </label>
+              <label>
+                Maximum weekly credits
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={maxWeeklyCredits}
+                  onChange={(event) => setMaxWeeklyCredits(event.target.value)}
+                />
+              </label>
+              {saveError && <p className="form-error">{saveError}</p>}
+              {saveNotice && <p className="success-message">{saveNotice}</p>}
+              <div className="actions">
+                <button type="submit" disabled={saving}>
+                  {saving ? 'Saving...' : 'Save profile'}
+                </button>
+              </div>
+            </form>
+          </section>
+
           <section className="stat-grid" aria-label="Academic summary">
-            <StatCard label="Current GPA" value={state.summary.current_gpa.toFixed(2)} />
+            <StatCard
+              label="Current GPA"
+              value={
+                state.summary.current_gpa === null
+                  ? 'Not available'
+                  : state.summary.current_gpa.toFixed(2)
+              }
+            />
             <StatCard label="Completed credits" value={state.summary.completed_credits} />
             <StatCard label="Completed courses" value={state.summary.completed_courses_count} />
             <StatCard label="Active courses" value={state.summary.active_courses_count} />

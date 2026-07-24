@@ -8,6 +8,7 @@ import DashboardPage from './pages/DashboardPage'
 import ChatPage from './pages/ChatPage'
 import CoursesPage from './pages/CoursesPage'
 import ProfilePage from './pages/ProfilePage'
+import PlannedEnrollmentsPage from './pages/PlannedEnrollmentsPage'
 import './App.css'
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/courses" element={<CoursesPage />} />
+            <Route path="/plan" element={<PlannedEnrollmentsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
           </Route>
         </Route>

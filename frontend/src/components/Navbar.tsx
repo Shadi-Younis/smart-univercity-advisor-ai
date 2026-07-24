@@ -5,6 +5,7 @@ const navItems = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/chat', label: 'AI Advisor' },
   { to: '/courses', label: 'Courses' },
+  { to: '/plan', label: 'My Plan' },
   { to: '/profile', label: 'Profile' },
 ]
 

@@ -8,7 +8,7 @@ export type StudentProfile = {
   student_number: string
   department: string
   year_level: number
-  current_gpa: number
+  current_gpa: number | null
   max_weekly_credits: number
 }
 
@@ -18,7 +18,7 @@ export type AcademicSummary = {
   active_courses_count: number
   failed_courses_count: number
   completed_credits: number
-  current_gpa: number
+  current_gpa: number | null
 }
 
 export type AvailableCourse = {
@@ -60,6 +60,25 @@ export type SemesterPlanResponse = {
   total_credits: number
   estimated_weekly_hours: number
   courses: PlannedCourse[]
+}
+
+export type PlannedEnrollment = {
+  id: number
+  student_id: number
+  course_id: number
+  semester: string
+  status: 'planned'
+  enrolled_at: string
+  code: string
+  name: string
+  credits: number
+  difficulty_level: DifficultyLevel
+  estimated_weekly_hours: number
+}
+
+export type PlannedEnrollmentsResponse = {
+  student_id: number
+  enrollments: PlannedEnrollment[]
 }
 
 export type RiskLevel = 'Low' | 'Medium' | 'High'

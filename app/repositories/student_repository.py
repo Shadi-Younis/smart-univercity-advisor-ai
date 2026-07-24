@@ -16,10 +16,9 @@ class StudentRepository:
                         student_number,
                         department,
                         year_level,
-                        current_gpa,
                         max_weekly_credits
                     )
-                    VALUES (%s, %s, 'Undeclared', 1, 0, 20)
+                    VALUES (%s, %s, 'Undeclared', 1, 20)
                     RETURNING id, user_id, student_number, department,
                               year_level, current_gpa, max_weekly_credits
                     """,
@@ -40,7 +39,15 @@ class StudentRepository:
                         student_number,
                         department,
                         year_level,
-                        current_gpa,
+                        CASE
+                            WHEN EXISTS (
+                                SELECT 1
+                                FROM enrollments e
+                                JOIN grades g ON g.enrollment_id = e.id
+                                WHERE e.student_id = students.id
+                            ) THEN current_gpa
+                            ELSE NULL
+                        END AS current_gpa,
                         max_weekly_credits
                     FROM students
                     WHERE id = %s
@@ -62,12 +69,50 @@ class StudentRepository:
                         student_number,
                         department,
                         year_level,
-                        current_gpa,
+                        CASE
+                            WHEN EXISTS (
+                                SELECT 1
+                                FROM enrollments e
+                                JOIN grades g ON g.enrollment_id = e.id
+                                WHERE e.student_id = students.id
+                            ) THEN current_gpa
+                            ELSE NULL
+                        END AS current_gpa,
                         max_weekly_credits
                     FROM students
                     WHERE user_id = %s
                     """,
                     (user_id,),
+                )
+                row = cursor.fetchone()
+
+        return dict(row) if row else None
+
+    def update_profile(
+        self,
+        student_id: int,
+        department: str,
+        year_level: int,
+        max_weekly_credits: int,
+    ) -> dict[str, Any] | None:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE students
+                    SET department = %s,
+                        year_level = %s,
+                        max_weekly_credits = %s
+                    WHERE id = %s
+                    RETURNING id, user_id, student_number, department,
+                              year_level, current_gpa, max_weekly_credits
+                    """,
+                    (
+                        department,
+                        year_level,
+                        max_weekly_credits,
+                        student_id,
+                    ),
                 )
                 row = cursor.fetchone()
 
@@ -80,7 +125,10 @@ class StudentRepository:
                     """
                     SELECT
                         s.id AS student_id,
-                        s.current_gpa,
+                        CASE
+                            WHEN COUNT(g.id) > 0 THEN s.current_gpa
+                            ELSE NULL
+                        END AS current_gpa,
                         COUNT(e.id) FILTER (
                             WHERE e.status = 'completed' AND g.passed = true
                         ) AS completed_courses_count,

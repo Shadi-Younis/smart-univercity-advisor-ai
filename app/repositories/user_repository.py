@@ -31,10 +31,9 @@ class UserRepository:
                         student_number,
                         department,
                         year_level,
-                        current_gpa,
                         max_weekly_credits
                     )
-                    VALUES (%s, %s, 'Undeclared', 1, 0, 20)
+                    VALUES (%s, %s, 'Undeclared', 1, 20)
                     RETURNING id
                     """,
                     (user["id"], f"S{user['id']:07d}"),

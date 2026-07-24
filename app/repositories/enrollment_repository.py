@@ -41,6 +41,35 @@ class EnrollmentRepository:
 
         return [dict(row) for row in rows]
 
+    def get_planned_enrollments(self, student_id: int) -> list[dict[str, Any]]:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        e.id,
+                        e.student_id,
+                        e.course_id,
+                        e.semester,
+                        e.status,
+                        e.enrolled_at,
+                        c.code,
+                        c.name,
+                        c.credits,
+                        c.difficulty_level,
+                        c.estimated_weekly_hours
+                    FROM enrollments e
+                    JOIN courses c ON c.id = e.course_id
+                    WHERE e.student_id = %s
+                      AND e.status = 'planned'
+                    ORDER BY e.semester, c.code
+                    """,
+                    (student_id,),
+                )
+                rows = cursor.fetchall()
+
+        return [dict(row) for row in rows]
+
     def has_passed_course(self, student_id: int, course_id: int) -> bool:
         with get_connection() as connection:
             with connection.cursor() as cursor:
@@ -198,3 +227,24 @@ class EnrollmentRepository:
                     """,
                     (enrollment_id,),
                 )
+
+    def delete_planned_for_student(
+        self,
+        enrollment_id: int,
+        student_id: int,
+    ) -> bool:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    DELETE FROM enrollments
+                    WHERE id = %s
+                      AND student_id = %s
+                      AND status = 'planned'
+                    RETURNING id
+                    """,
+                    (enrollment_id, student_id),
+                )
+                row = cursor.fetchone()
+
+        return row is not None

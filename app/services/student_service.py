@@ -42,6 +42,47 @@ class StudentService:
             "max_weekly_credits": student["max_weekly_credits"],
         }
 
+    def update_student_profile(
+        self,
+        student_id: int,
+        data: dict[str, Any],
+    ) -> tuple[dict[str, Any], int]:
+        department = data.get("department")
+        if not isinstance(department, str) or not department.strip():
+            return {"error": "department is required"}, 400
+        department = department.strip()
+        if len(department) > 120:
+            return {"error": "department must be at most 120 characters"}, 400
+
+        year_level = data.get("year_level")
+        if isinstance(year_level, bool) or not isinstance(year_level, int):
+            return {"error": "year_level must be an integer"}, 400
+        if year_level < 1 or year_level > 6:
+            return {"error": "year_level must be between 1 and 6"}, 400
+
+        max_weekly_credits = data.get("max_weekly_credits")
+        if isinstance(max_weekly_credits, bool) or not isinstance(
+            max_weekly_credits, int
+        ):
+            return {"error": "max_weekly_credits must be an integer"}, 400
+        if max_weekly_credits < 1 or max_weekly_credits > 30:
+            return {"error": "max_weekly_credits must be between 1 and 30"}, 400
+
+        student = self.student_repository.update_profile(
+            student_id,
+            department,
+            year_level,
+            max_weekly_credits,
+        )
+        if not student:
+            return {"error": "Student not found"}, 404
+
+        profile = self.get_student_profile(student_id)
+        return {
+            "message": "Profile updated successfully",
+            "profile": profile,
+        }, 200
+
     def get_academic_summary(self, student_id: int) -> dict[str, Any] | None:
         summary = self.student_repository.get_academic_summary_data(student_id)
         if not summary:
@@ -142,8 +183,13 @@ class StudentService:
                 "credits": course["credits"],
                 "difficulty_level": course["difficulty_level"],
                 "reason": (
-                    "Recommended because it matches your academic level and "
-                    "prerequisites are satisfied."
+                    "Recommended because prerequisites are satisfied; GPA is not "
+                    "available yet, so it was not used for ranking."
+                    if current_gpa is None
+                    else (
+                        "Recommended because it matches your academic level and "
+                        "prerequisites are satisfied."
+                    )
                 ),
             }
             for course in ranked_courses[:max_recommendations]
@@ -297,7 +343,11 @@ class StudentService:
         recommendations: list[str] = []
         current_gpa = self._to_float(student["current_gpa"])
 
-        if current_gpa < 60:
+        if current_gpa is None:
+            reasons.append(
+                "No GPA is available yet; GPA was not included in the risk score."
+            )
+        elif current_gpa < 60:
             risk_score += 2
             reasons.append("The student's GPA is below 60.")
             recommendations.append(
@@ -368,7 +418,7 @@ class StudentService:
     def _recommendation_score(
         self,
         course: dict[str, Any],
-        current_gpa: float,
+        current_gpa: float | None,
         preferred_difficulty: str | None,
     ) -> float:
         score = 0.0
@@ -377,7 +427,9 @@ class StudentService:
         if preferred_difficulty and difficulty == preferred_difficulty:
             score += 30
 
-        if current_gpa < 70:
+        if current_gpa is None:
+            score += {"easy": 10, "medium": 10, "hard": 10}[difficulty]
+        elif current_gpa < 70:
             score += {"easy": 25, "medium": 15, "hard": 0}[difficulty]
         elif current_gpa <= 85:
             score += {"easy": 10, "medium": 25, "hard": 15}[difficulty]

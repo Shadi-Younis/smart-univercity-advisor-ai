@@ -22,8 +22,17 @@ class EnrollmentService:
         course_id = data.get("course_id")
         semester = data.get("semester")
 
-        if not student_id or not course_id or not semester:
+        if student_id is None or course_id is None or semester is None:
             return {"error": "student_id, course_id, and semester are required"}, 400
+        if isinstance(student_id, bool) or not isinstance(student_id, int):
+            return {"error": "student_id must be an integer"}, 400
+        if isinstance(course_id, bool) or not isinstance(course_id, int):
+            return {"error": "course_id must be an integer"}, 400
+        if not isinstance(semester, str) or not semester.strip():
+            return {"error": "semester must be a non-empty string"}, 400
+        semester = semester.strip()
+        if len(semester) > 30:
+            return {"error": "semester must be at most 30 characters"}, 400
 
         if not self.student_repository.find_by_id(student_id):
             return {"error": "Student not found"}, 404
@@ -58,6 +67,42 @@ class EnrollmentService:
             "message": "Enrollment created successfully",
             "enrollment": enrollment,
         }, 201
+
+    def get_planned_enrollments(
+        self,
+        student_id: int,
+    ) -> tuple[dict[str, Any], int]:
+        if not self.student_repository.find_by_id(student_id):
+            return {"error": "Student not found"}, 404
+
+        enrollments = self.enrollment_repository.get_planned_enrollments(student_id)
+        return {
+            "student_id": student_id,
+            "enrollments": enrollments,
+        }, 200
+
+    def delete_planned_enrollment(
+        self,
+        student_id: int,
+        enrollment_id: int,
+    ) -> tuple[dict[str, Any], int]:
+        enrollment = self.enrollment_repository.find_by_id(enrollment_id)
+        if not enrollment:
+            return {"error": "Planned enrollment not found"}, 404
+        if (
+            enrollment["student_id"] != student_id
+            or enrollment["status"] != "planned"
+        ):
+            return {"error": "Planned enrollment not found"}, 404
+
+        deleted = self.enrollment_repository.delete_planned_for_student(
+            enrollment_id,
+            student_id,
+        )
+        if not deleted:
+            return {"error": "Planned enrollment not found"}, 404
+
+        return {"message": "Planned enrollment removed successfully"}, 200
 
     def update_grade(
         self,

@@ -747,6 +747,53 @@ button:disabled {
   justify-content: flex-end;
 }
 
+.profile-form {
+  display: grid;
+  gap: 16px;
+  max-width: 560px;
+}
+
+.profile-form label {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.section-copy {
+  color: var(--muted);
+}
+
+.success-message {
+  padding: 12px 14px;
+  border: 1px solid #86c89a;
+  border-radius: 8px;
+  background: #edf9f0;
+  color: #1d5f31;
+}
+
+.planned-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planned-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.planned-item p {
+  margin: 5px 0 0;
+  color: var(--muted);
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 640px) {
