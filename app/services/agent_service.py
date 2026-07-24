@@ -82,9 +82,9 @@ class AgentService:
                     tools,
                     system_instruction=system_instruction,
                 )
-            except Exception as error:
+            except Exception:
                 return {
-                    "error": f"Gemini request failed: {error}",
+                    "error": "Gemini request failed",
                     "tools_used": tools_used,
                 }, 502
 
@@ -112,7 +112,8 @@ class AgentService:
             for function_call in function_calls:
                 tool_name = function_call.name
                 arguments = dict(function_call.args or {})
-                tools_used.append(tool_name)
+                if tool_name not in tools_used:
+                    tools_used.append(tool_name)
 
                 try:
                     result = self.tool_manager.execute(tool_name, arguments)
@@ -126,7 +127,7 @@ class AgentService:
                     )
                 )
 
-            contents.append(types.Content(role="user", parts=response_parts))
+            contents.append(types.Content(role="tool", parts=response_parts))
 
         return {
             "error": (

@@ -253,10 +253,39 @@ class AgentServiceLoopTests(unittest.TestCase):
         self.assertEqual(body["tools_used"], ["get_student_profile"])
 
         second_call_contents = gemini_client.calls[1]["contents"]
+        self.assertEqual(second_call_contents[-2].marker, "model-turn")
+        self.assertEqual(second_call_contents[-1].role, "tool")
         function_response_part = second_call_contents[-1].parts[0]
+        self.assertIsNotNone(function_response_part.function_response)
         self.assertEqual(
             function_response_part.function_response.response,
             {"success": False, "error": "db exploded"},
+        )
+
+    def test_multiple_function_responses_share_one_tool_content_after_model(self) -> None:
+        model_content = FakeContent("two-calls")
+        first_response = FakeResponse(
+            function_calls=[FakeFunctionCall("first"), FakeFunctionCall("second")]
+        )
+        first_response.candidates[0].content = model_content
+        gemini_client = FakeGeminiClient(
+            [first_response, FakeResponse(function_calls=None, text="Done")]
+        )
+        service = AgentService(
+            gemini_client=gemini_client,
+            tool_manager=ToolManager([FakeTool("first"), FakeTool("second")]),
+        )
+
+        body, status = service.handle_query({"student_id": 1, "message": "hi"})
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body["tools_used"], ["first", "second"])
+        next_contents = gemini_client.calls[1]["contents"]
+        self.assertIs(next_contents[-2], model_content)
+        self.assertEqual(next_contents[-1].role, "tool")
+        self.assertEqual(len(next_contents[-1].parts), 2)
+        self.assertTrue(
+            all(part.function_response is not None for part in next_contents[-1].parts)
         )
 
     def test_unknown_tool_call_is_caught_and_fed_back_without_crashing(self) -> None:
@@ -298,7 +327,7 @@ class AgentServiceLoopTests(unittest.TestCase):
 
         self.assertEqual(status, 502)
         self.assertIn("maximum number of tool-call steps", body["error"])
-        self.assertEqual(len(body["tools_used"]), MAX_TOOL_LOOP_STEPS)
+        self.assertEqual(body["tools_used"], ["get_student_profile"])
         self.assertEqual(len(gemini_client.calls), MAX_TOOL_LOOP_STEPS)
 
     def test_gemini_client_error_returns_clean_502(self) -> None:
@@ -311,7 +340,7 @@ class AgentServiceLoopTests(unittest.TestCase):
         body, status = service.handle_query({"student_id": 1, "message": "hi"})
 
         self.assertEqual(status, 502)
-        self.assertIn("bad api key", body["error"])
+        self.assertEqual(body["error"], "Gemini request failed")
         self.assertEqual(body["tools_used"], [])
 
     def test_empty_final_text_returns_clean_502(self) -> None:

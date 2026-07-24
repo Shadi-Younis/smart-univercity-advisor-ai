@@ -294,7 +294,7 @@ class BuildSemesterPlanToolTests(unittest.TestCase):
         service = FakeStudentServiceForSemesterPlan({}, 200)
         tool = BuildSemesterPlanTool(service)
 
-        with self.assertRaisesRegex(ValueError, "max_credits must be an integer"):
+        with self.assertRaisesRegex(ValueError, "max_credits must be numeric"):
             tool.execute({"student_id": 1, "max_credits": "15"})
 
 

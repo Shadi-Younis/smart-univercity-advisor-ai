@@ -98,6 +98,33 @@ class EndToEndAuthFlowSmokeTest(unittest.TestCase):
         )
         self.client = app.test_client()
 
+    def test_register_then_login_same_credentials_returns_token_and_user(self) -> None:
+        credentials = {
+            "name": "Immediate Login Student",
+            "email": "immediate-login@example.com",
+            "password": "same-password-123",
+        }
+
+        register_response = self.client.post("/auth/register", json=credentials)
+        self.assertEqual(register_response.status_code, 201)
+
+        login_response = self.client.post(
+            "/auth/login",
+            json={
+                "email": credentials["email"],
+                "password": credentials["password"],
+            },
+        )
+
+        self.assertEqual(login_response.status_code, 200)
+        login_body = login_response.get_json()
+        self.assertTrue(login_body["token"])
+        self.assertEqual(login_body["user"]["email"], credentials["email"])
+        self.assertEqual(
+            login_body["user"]["student_id"],
+            register_response.get_json()["user"]["student_id"],
+        )
+
     def test_full_register_login_self_other_enroll_flow(self) -> None:
         # 1. Register a new student user.
         register_response = self.client.post(

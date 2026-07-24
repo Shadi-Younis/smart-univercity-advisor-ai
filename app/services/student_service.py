@@ -1,4 +1,5 @@
 from decimal import Decimal
+import math
 from typing import Any
 
 from app.repositories.course_repository import CourseRepository
@@ -60,22 +61,26 @@ class StudentService:
             return None
 
         completed_courses = self.enrollment_repository.get_completed_courses(student_id)
-        active_courses = self.enrollment_repository.get_active_courses(student_id)
+        active_courses = self.enrollment_repository.get_active_or_planned_courses(
+            student_id
+        )
         all_courses = self.course_repository.get_all_courses()
 
         completed_grades_by_course_id = {
             course["course_id"]: course["grade"] for course in completed_courses
         }
-        completed_course_ids = set(completed_grades_by_course_id)
+        passed_course_ids = set(completed_grades_by_course_id)
         active_course_ids = {course["course_id"] for course in active_courses}
 
         available_courses = []
         for course in all_courses:
-            if course["id"] in completed_course_ids or course["id"] in active_course_ids:
+            if course["id"] in passed_course_ids or course["id"] in active_course_ids:
                 continue
 
             prerequisites = self.course_repository.get_prerequisites(course["id"])
-            if self._prerequisites_satisfied(prerequisites, completed_grades_by_course_id):
+            if not self._get_missing_prerequisites(
+                prerequisites, completed_grades_by_course_id
+            ):
                 available_courses.append(
                     {
                         "id": course["id"],
@@ -107,10 +112,12 @@ class StudentService:
                 }, 400
 
         max_recommendations = data.get("max_recommendations", 3)
-        try:
-            max_recommendations = int(max_recommendations)
-        except (TypeError, ValueError):
+        if isinstance(max_recommendations, bool) or not isinstance(
+            max_recommendations, int
+        ):
             return {"error": "max_recommendations must be an integer"}, 400
+        if max_recommendations < 1:
+            return {"error": "max_recommendations must be at least 1"}, 400
 
         available_courses = self.get_available_courses(student_id)
         if available_courses is None:
@@ -157,10 +164,10 @@ class StudentService:
             return {"error": "Student not found"}, 404
 
         max_credits = data.get("max_credits", student["max_weekly_credits"])
-        try:
-            max_credits = int(max_credits)
-        except (TypeError, ValueError):
-            return {"error": "max_credits must be an integer"}, 400
+        if isinstance(max_credits, bool) or not isinstance(max_credits, (int, float)):
+            return {"error": "max_credits must be numeric"}, 400
+        if not math.isfinite(max_credits) or max_credits < 1:
+            return {"error": "max_credits must be a finite number of at least 1"}, 400
 
         preferred_difficulty = data.get("preferred_difficulty")
         if preferred_difficulty:
@@ -231,8 +238,13 @@ class StudentService:
         if not isinstance(course_ids, list) or not course_ids:
             return {"error": "course_ids must be a non-empty list"}, 400
 
-        if not all(isinstance(course_id, int) for course_id in course_ids):
+        if not all(
+            isinstance(course_id, int) and not isinstance(course_id, bool)
+            for course_id in course_ids
+        ):
             return {"error": "course_ids must contain only integers"}, 400
+
+        course_ids = list(dict.fromkeys(course_ids))
 
         courses = []
         for course_id in course_ids:
@@ -240,6 +252,37 @@ class StudentService:
             if course is None:
                 return {"error": "One or more course_ids were not found"}, 400
             courses.append(course)
+
+        passed_courses = self.enrollment_repository.get_completed_courses(student_id)
+        passed_grades = {
+            course["course_id"]: course["grade"] for course in passed_courses
+        }
+        passed_ids = set(passed_grades)
+        active_or_planned = self.enrollment_repository.get_active_or_planned_courses(
+            student_id
+        )
+        statuses = {
+            enrollment["course_id"]: enrollment.get("status")
+            for enrollment in active_or_planned
+        }
+
+        eligibility_reasons: list[str] = []
+        for course in courses:
+            course_id = course["id"]
+            if course_id in passed_ids:
+                eligibility_reasons.append(f"{course['code']} has already been passed.")
+            elif statuses.get(course_id) == "active":
+                eligibility_reasons.append(f"{course['code']} is already active.")
+            elif statuses.get(course_id) == "planned":
+                eligibility_reasons.append(f"{course['code']} is already planned.")
+
+            prerequisites = self.course_repository.get_prerequisites(course_id)
+            missing = self._get_missing_prerequisites(prerequisites, passed_grades)
+            if missing:
+                codes = ", ".join(prerequisite["code"] for prerequisite in missing)
+                eligibility_reasons.append(
+                    f"{course['code']} is missing prerequisites: {codes}."
+                )
 
         total_credits = sum(course["credits"] for course in courses)
         estimated_weekly_hours = sum(
@@ -250,7 +293,7 @@ class StudentService:
         )
 
         risk_score = 0
-        reasons: list[str] = []
+        reasons: list[str] = list(eligibility_reasons)
         recommendations: list[str] = []
         current_gpa = self._to_float(student["current_gpa"])
 
@@ -298,7 +341,12 @@ class StudentService:
                 "Consider replacing one hard course with a medium difficulty course."
             )
 
-        if risk_score >= 3:
+        if eligibility_reasons:
+            risk_level = "High"
+            recommendations.append(
+                "Remove academically ineligible courses before using this plan."
+            )
+        elif risk_score >= 3:
             risk_level = "High"
         elif risk_score >= 1:
             risk_level = "Medium"
@@ -339,19 +387,23 @@ class StudentService:
         score += max(0, 10 - course["credits"])
         return score
 
-    def _prerequisites_satisfied(
+    def _get_missing_prerequisites(
         self,
         prerequisites: list[dict[str, Any]],
         completed_grades_by_course_id: dict[int, Any],
-    ) -> bool:
-        for prerequisite in prerequisites:
-            grade = completed_grades_by_course_id.get(
+    ) -> list[dict[str, Any]]:
+        return [
+            prerequisite
+            for prerequisite in prerequisites
+            if completed_grades_by_course_id.get(
                 prerequisite["prerequisite_course_id"]
             )
-            if grade is None or grade < prerequisite["minimum_grade"]:
-                return False
-
-        return True
+            is None
+            or completed_grades_by_course_id[
+                prerequisite["prerequisite_course_id"]
+            ]
+            < prerequisite["minimum_grade"]
+        ]
 
     @staticmethod
     def _to_float(value: Any) -> float:

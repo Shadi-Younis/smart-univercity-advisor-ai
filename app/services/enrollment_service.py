@@ -31,11 +31,16 @@ class EnrollmentService:
         if not self.course_repository.find_by_id(course_id):
             return {"error": "Course not found"}, 404
 
-        if self.enrollment_repository.has_completed_course(student_id, course_id):
-            return {"error": "Course already completed"}, 400
+        if self.enrollment_repository.has_passed_course(student_id, course_id):
+            return {"error": "Course already passed"}, 400
 
         if self.enrollment_repository.has_active_or_planned_course(student_id, course_id):
             return {"error": "Student already enrolled in this course"}, 400
+
+        if self.enrollment_repository.has_enrollment_in_semester(
+            student_id, course_id, semester
+        ):
+            return {"error": "Course already has an enrollment in this semester"}, 400
 
         missing_prerequisites = self._get_missing_prerequisites(student_id, course_id)
         if missing_prerequisites:

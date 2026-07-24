@@ -25,15 +25,15 @@ class EnrollmentRepository:
 
         return [dict(row) for row in rows]
 
-    def get_active_courses(self, student_id: int) -> list[dict[str, Any]]:
+    def get_active_or_planned_courses(self, student_id: int) -> list[dict[str, Any]]:
         with get_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT course_id
+                    SELECT course_id, status
                     FROM enrollments
                     WHERE student_id = %s
-                      AND status = 'active'
+                      AND status IN ('active', 'planned')
                     """,
                     (student_id,),
                 )
@@ -41,19 +41,44 @@ class EnrollmentRepository:
 
         return [dict(row) for row in rows]
 
-    def has_completed_course(self, student_id: int, course_id: int) -> bool:
+    def has_passed_course(self, student_id: int, course_id: int) -> bool:
         with get_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
                     SELECT 1
-                    FROM enrollments
-                    WHERE student_id = %s
-                      AND course_id = %s
-                      AND status = 'completed'
+                    FROM enrollments e
+                    JOIN grades g ON g.enrollment_id = e.id
+                    WHERE e.student_id = %s
+                      AND e.course_id = %s
+                      AND e.status = 'completed'
+                      AND g.passed = true
                     LIMIT 1
                     """,
                     (student_id, course_id),
+                )
+                row = cursor.fetchone()
+
+        return row is not None
+
+    def has_enrollment_in_semester(
+        self,
+        student_id: int,
+        course_id: int,
+        semester: str,
+    ) -> bool:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT 1
+                    FROM enrollments e
+                    WHERE e.student_id = %s
+                      AND e.course_id = %s
+                      AND e.semester = %s
+                    LIMIT 1
+                    """,
+                    (student_id, course_id, semester),
                 )
                 row = cursor.fetchone()
 
@@ -140,6 +165,23 @@ class EnrollmentRepository:
                     UPDATE enrollments
                     SET status = 'completed'
                     WHERE id = %s
+                    """,
+                    (enrollment_id,),
+                )
+
+                cursor.execute(
+                    """
+                    UPDATE students s
+                    SET current_gpa = COALESCE((
+                        SELECT ROUND(AVG(g.grade), 2)
+                        FROM enrollments e
+                        JOIN grades g ON g.enrollment_id = e.id
+                        WHERE e.student_id = s.id
+                          AND e.status = 'completed'
+                    ), 0)
+                    FROM enrollments graded_enrollment
+                    WHERE graded_enrollment.id = %s
+                      AND s.id = graded_enrollment.student_id
                     """,
                     (enrollment_id,),
                 )

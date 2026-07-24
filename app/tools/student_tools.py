@@ -367,7 +367,7 @@ class BuildSemesterPlanTool:
                         "description": "The database ID of the student.",
                     },
                     "max_credits": {
-                        "type": "integer",
+                        "type": "number",
                         "minimum": 1,
                         "description": (
                             "Optional maximum weekly credits. Defaults to the "
@@ -411,8 +411,10 @@ class BuildSemesterPlanTool:
 
         if "max_credits" in arguments:
             max_credits = arguments["max_credits"]
-            if isinstance(max_credits, bool) or not isinstance(max_credits, int):
-                raise ValueError("max_credits must be an integer")
+            if isinstance(max_credits, bool) or not isinstance(
+                max_credits, (int, float)
+            ):
+                raise ValueError("max_credits must be numeric")
             data["max_credits"] = max_credits
 
         if "preferred_difficulty" in arguments:

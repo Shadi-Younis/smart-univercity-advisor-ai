@@ -110,6 +110,14 @@ erDiagram
 
 The schema also constrains user roles to `student`, `advisor`, or `admin`; difficulty to `easy`, `medium`, or `hard`; enrollment status to `planned`, `active`, `completed`, or `dropped`; and GPA/grade/rating/credit values to their declared ranges. A course cannot require itself, prerequisite pairs are unique, and each `(student_id, course_id, semester)` enrollment is unique.
 
+GPA uses the existing 0–100 percentage scale and is the rounded arithmetic mean
+of all grades on completed enrollments, including failed attempts; a student with
+no graded completed courses has a GPA of `0`. A grade of 60 is passing. Passed
+courses cannot be retaken, while a completed failed course may be retaken and
+does not satisfy prerequisites. Active and planned courses cannot be enrolled
+again and are excluded from availability, recommendations, and new semester
+plans; planned courses never satisfy prerequisites.
+
 ## API endpoints
 
 The current Flask application registers 14 application routes.
