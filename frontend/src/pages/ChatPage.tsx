@@ -1,45 +1,34 @@
 import type { FormEvent, KeyboardEvent } from 'react'
-import { useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { queryAgent } from '../services/agentApi'
 import { isAuthError } from '../services/api'
 import EmptyState from '../components/EmptyState'
-
-type ChatMessage = {
-  id: number
-  role: 'assistant' | 'user'
-  content: string
-  status?: string
-  toolsUsed?: string[]
-}
+import { useChat } from '../chat/useChat'
 
 const fallbackError = 'Unable to contact the advisor. Please try again.'
-const initialAssistantMessage =
-  'Hello! How can I help with your academic planning?'
 
 export default function ChatPage() {
   const { user, token, logout } = useAuth()
+  const { messages, appendExchange } = useChat()
   const navigate = useNavigate()
   const studentId = user?.student_id ?? null
 
   const [draftMessage, setDraftMessage] = useState('')
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 1,
-      role: 'assistant',
-      content: initialAssistantMessage,
-    },
-  ])
   const [isSending, setIsSending] = useState(false)
   const [formError, setFormError] = useState('')
+  const conversationRef = useRef<HTMLElement>(null)
 
   const trimmedDraft = draftMessage.trim()
   const isMessageEmpty = trimmedDraft.length === 0
-  const nextMessageId = useMemo(
-    () => Math.max(...messages.map((message) => message.id)) + 1,
-    [messages],
-  )
+
+  useEffect(() => {
+    const conversation = conversationRef.current
+    if (conversation) {
+      conversation.scrollTo({ top: conversation.scrollHeight, behavior: 'smooth' })
+    }
+  }, [messages])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -56,21 +45,11 @@ export default function ChatPage() {
     try {
       const responseBody = await queryAgent(studentId, trimmedDraft, token ?? '')
 
-      setMessages((currentMessages) => [
-        ...currentMessages,
-        {
-          id: nextMessageId,
-          role: 'user',
-          content: trimmedDraft,
-        },
-        {
-          id: nextMessageId + 1,
-          role: 'assistant',
-          content: responseBody.answer ?? fallbackError,
-          status: responseBody.status,
-          toolsUsed: responseBody.tools_used,
-        },
-      ])
+      appendExchange(trimmedDraft, {
+        content: responseBody.answer ?? fallbackError,
+        status: responseBody.status,
+        toolsUsed: responseBody.tools_used,
+      })
       setDraftMessage('')
     } catch (error) {
       if (isAuthError(error)) {
@@ -114,6 +93,7 @@ export default function ChatPage() {
 
       <form className="chat-form" onSubmit={handleSubmit}>
         <section
+          ref={conversationRef}
           className="conversation"
           aria-label="Conversation with advisor"
         >

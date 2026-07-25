@@ -4,7 +4,6 @@ import GuestRoute from './auth/GuestRoute'
 import AppLayout from './components/AppLayout'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
-import DashboardPage from './pages/DashboardPage'
 import ChatPage from './pages/ChatPage'
 import CoursesPage from './pages/CoursesPage'
 import ProfilePage from './pages/ProfilePage'
@@ -22,7 +21,7 @@ export default function App() {
 
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/dashboard" element={<Navigate to="/profile" replace />} />
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/courses" element={<CoursesPage />} />
             <Route path="/plan" element={<PlannedEnrollmentsPage />} />
@@ -30,8 +29,8 @@ export default function App() {
           </Route>
         </Route>
 
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<Navigate to="/profile" replace />} />
+        <Route path="*" element={<Navigate to="/profile" replace />} />
       </Routes>
     </BrowserRouter>
   )

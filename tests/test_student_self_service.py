@@ -328,23 +328,86 @@ class DatabaseAndFrontendContractTests(unittest.TestCase):
         self.assertIn("Add to plan", plan)
         self.assertIn("Remove", plan)
 
-    def test_dashboard_and_profile_retries_trigger_new_load_effects(self) -> None:
-        dashboard = (
-            ROOT / "frontend/src/pages/DashboardPage.tsx"
-        ).read_text(encoding="utf-8")
+    def test_profile_retry_triggers_a_new_load_effect(self) -> None:
         profile = (ROOT / "frontend/src/pages/ProfilePage.tsx").read_text(
             encoding="utf-8"
-        )
-        self.assertIn("setOverviewReload((value) => value + 1)", dashboard)
-        self.assertIn(
-            "[studentId, token, logout, navigate, overviewReload]",
-            dashboard,
         )
         self.assertIn("setProfileReload((value) => value + 1)", profile)
         self.assertIn(
             "[studentId, token, logout, navigate, profileReload]",
             profile,
         )
+
+    def test_dashboard_is_removed_and_auth_flows_open_profile(self) -> None:
+        app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
+        navbar = (
+            ROOT / "frontend/src/components/Navbar.tsx"
+        ).read_text(encoding="utf-8")
+        login = (ROOT / "frontend/src/pages/LoginPage.tsx").read_text(
+            encoding="utf-8"
+        )
+        register = (ROOT / "frontend/src/pages/RegisterPage.tsx").read_text(
+            encoding="utf-8"
+        )
+        guest_route = (
+            ROOT / "frontend/src/auth/GuestRoute.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertFalse(
+            (ROOT / "frontend/src/pages/DashboardPage.tsx").exists()
+        )
+        self.assertIn(
+            'path="/dashboard" element={<Navigate to="/profile" replace />}',
+            app,
+        )
+        self.assertNotIn("DashboardPage", app)
+        self.assertNotIn("Dashboard", navbar)
+        self.assertIn("navigate('/profile', { replace: true })", login)
+        self.assertIn("loginRequest(email.trim(), password)", register)
+        self.assertIn("navigate('/profile', { replace: true })", register)
+        self.assertIn('<Navigate to="/profile" replace />', guest_route)
+
+    def test_chat_state_is_in_memory_above_routes_and_latest_request_only(self) -> None:
+        main = (ROOT / "frontend/src/main.tsx").read_text(encoding="utf-8")
+        context = (
+            ROOT / "frontend/src/chat/ChatContext.tsx"
+        ).read_text(encoding="utf-8")
+        chat = (ROOT / "frontend/src/pages/ChatPage.tsx").read_text(
+            encoding="utf-8"
+        )
+        agent_api = (
+            ROOT / "frontend/src/services/agentApi.ts"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("<ChatProvider>", main)
+        self.assertIn("<App />", main)
+        self.assertIn("if (!isAuthenticated)", context)
+        self.assertIn("setMessages(initialMessages)", context)
+        self.assertNotIn("localStorage", context)
+        self.assertIn("const { messages, appendExchange } = useChat()", chat)
+        self.assertIn("conversation.scrollTo", chat)
+        self.assertIn(
+            "body: { student_id: studentId, message }",
+            agent_api,
+        )
+        self.assertNotIn("messages", agent_api)
+
+    def test_my_plan_handles_refresh_errors_and_displays_semester_totals(self) -> None:
+        plan = (
+            ROOT / "frontend/src/pages/PlannedEnrollmentsPage.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertGreaterEqual(plan.count("if (isAuthError("), 3)
+        self.assertIn("Promise.all([", plan)
+        self.assertIn("await load()", plan)
+        self.assertIn("onRetry={() => void load()}", plan)
+        self.assertIn("No eligible courses are currently available", plan)
+        self.assertIn("semesterTotals", plan)
+        self.assertIn("estimated_weekly_hours", plan)
+        self.assertIn("setCourseId('')", plan)
+        self.assertGreaterEqual(plan.count("setActionError('')"), 4)
+        self.assertNotIn("â", plan)
+        self.assertNotIn("Â", plan)
 
 
 if __name__ == "__main__":

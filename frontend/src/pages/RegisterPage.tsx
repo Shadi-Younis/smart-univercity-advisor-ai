@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { register as registerRequest } from '../services/authApi'
+import { useAuth } from '../auth/AuthContext'
+import { login as loginRequest, register as registerRequest } from '../services/authApi'
 import { ApiError } from '../services/api'
 
 type FieldErrors = Partial<
@@ -9,6 +10,7 @@ type FieldErrors = Partial<
 >
 
 export default function RegisterPage() {
+  const { login } = useAuth()
   const navigate = useNavigate()
 
   const [name, setName] = useState('')
@@ -45,8 +47,9 @@ export default function RegisterPage() {
     setLoading(true)
     try {
       await registerRequest(name.trim(), email.trim(), password)
-      setMessage('Account created successfully. Please sign in.')
-      setTimeout(() => navigate('/login'), 900)
+      const { token, user } = await loginRequest(email.trim(), password)
+      login(token, user)
+      navigate('/profile', { replace: true })
     } catch (err) {
       setMessage(
         err instanceof ApiError

@@ -107,8 +107,8 @@ outside the current student-focused scope.
 
 ### New student workflow
 
-1. Register and log in.
-2. Open Profile and complete department, year level, and credit limit.
+1. Register; the frontend signs in the new account and opens Profile.
+2. Complete department, year level, and credit limit.
 3. Browse eligible courses.
 4. Use recommendations or build a semester-plan preview.
 5. Add selected eligible courses through My Plan.
@@ -119,7 +119,7 @@ is shown as Not available.
 
 ### Existing or transferred student workflow
 
-1. Register and complete the editable Profile fields.
+1. Register and complete the editable Profile fields after Profile opens.
 2. Contact an admin or advisor.
 3. Provide the required transcript or transfer documentation.
 4. Staff verifies and records official history.
@@ -212,7 +212,6 @@ The React/Vite frontend contains:
 
 - Register
 - Login
-- Dashboard
 - Courses and risk analysis
 - Profile and academic setup
 - My Plan

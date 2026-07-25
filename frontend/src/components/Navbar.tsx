@@ -2,7 +2,6 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 
 const navItems = [
-  { to: '/dashboard', label: 'Dashboard' },
   { to: '/chat', label: 'AI Advisor' },
   { to: '/courses', label: 'Courses' },
   { to: '/plan', label: 'My Plan' },
