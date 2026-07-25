@@ -392,6 +392,39 @@ class DatabaseAndFrontendContractTests(unittest.TestCase):
         )
         self.assertNotIn("messages", agent_api)
 
+    def test_frontend_validates_session_storage_before_rendering_routes(self) -> None:
+        auth = (ROOT / "frontend/src/auth/AuthContext.tsx").read_text(
+            encoding="utf-8"
+        )
+        protected = (
+            ROOT / "frontend/src/auth/ProtectedRoute.tsx"
+        ).read_text(encoding="utf-8")
+        guest = (ROOT / "frontend/src/auth/GuestRoute.tsx").read_text(
+            encoding="utf-8"
+        )
+        validation = (
+            ROOT / "frontend/src/auth/AuthValidationState.tsx"
+        ).read_text(encoding="utf-8")
+        chat = (
+            ROOT / "frontend/src/chat/ChatContext.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("sessionStorage.getItem(STORAGE_KEY)", auth)
+        self.assertIn("sessionStorage.setItem(STORAGE_KEY", auth)
+        self.assertIn("sessionStorage.removeItem(STORAGE_KEY)", auth)
+        self.assertIn("localStorage.removeItem(STORAGE_KEY)", auth)
+        self.assertNotIn("localStorage.setItem", auth)
+        self.assertIn("getProfile(studentId, candidate.token)", auth)
+        self.assertIn("error.status === 401 || error.status === 403", auth)
+        self.assertIn("setStatus('unavailable')", auth)
+        self.assertIn("status === 'authenticated'", auth)
+        self.assertIn("status === 'loading' || status === 'unavailable'", protected)
+        self.assertIn("status === 'loading' || status === 'unavailable'", guest)
+        self.assertIn("Validating your session", validation)
+        self.assertIn("onRetry={retryValidation}", validation)
+        self.assertIn("if (!isAuthenticated)", chat)
+        self.assertIn("setMessages(initialMessages)", chat)
+
     def test_my_plan_handles_refresh_errors_and_displays_semester_totals(self) -> None:
         plan = (
             ROOT / "frontend/src/pages/PlannedEnrollmentsPage.tsx"

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth } from '../auth/useAuth'
 import { getCourseDetails, getCourses } from '../services/courseApi'
 import { analyzeRisk } from '../services/studentApi'
 import { isAuthError } from '../services/api'

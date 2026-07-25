@@ -12,6 +12,7 @@ from flask import Flask, g, jsonify
 
 from app.auth.decorators import require_auth
 from app.auth.jwt_utils import encode_token
+from app.auth.server_boot import override_server_boot_id
 
 TEST_SECRET = "test-secret-that-is-long-enough-to-avoid-warnings"
 
@@ -110,6 +111,26 @@ class RequireAuthTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.get_json()["student_id"])
+
+    def test_token_from_previous_backend_boot_returns_401(self) -> None:
+        with override_server_boot_id("boot-before-restart"):
+            token = encode_token(
+                {
+                    "user_id": 1,
+                    "email": "a@b.com",
+                    "role": "student",
+                    "student_id": 5,
+                }
+            )
+
+        with override_server_boot_id("boot-after-restart"):
+            response = self.client.get(
+                "/protected",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json(), {"error": "Token is invalid"})
 
 
 if __name__ == "__main__":

@@ -63,8 +63,12 @@ one transaction. The default profile is:
 - GPA: unavailable
 - Maximum credit limit: `20`
 
-Login returns a signed HS256 JWT containing `user_id`, `email`, `role`, and the
-linked `student_id`. Tokens expire after 24 hours.
+Login returns a signed HS256 JWT containing `user_id`, `email`, `role`, the
+linked `student_id`, and a process-local `server_boot_id`. Tokens expire after
+24 hours. The backend generates one cryptographically random boot ID when its
+application process starts and rejects tokens issued under an earlier boot ID.
+`JWT_SECRET` remains the stable environment-controlled signing secret; it is not
+rotated during restarts.
 
 Students may access only their own student records. The self-service endpoints
 derive identity from the JWT and do not trust `student_id` from a request body.
@@ -217,9 +221,15 @@ The React/Vite frontend contains:
 - My Plan
 - AI Advisor chat
 
-Authenticated state is stored locally and protected routes redirect signed-out
-users to Login. Student IDs come from the authenticated login response rather than
-manual UI input.
+Authenticated state is stored in browser `sessionStorage`, so it survives normal
+navigation and refreshes in the same tab. Closing the tab or window ends the
+browser session. Restarting the Flask backend changes its boot ID and invalidates
+all existing JWTs, so users must log in again after a backend restart. A restored
+token is validated against the authenticated student profile endpoint before
+protected pages render. Temporary backend failures show a retry state without
+deleting the stored token; invalid or forbidden tokens are cleared. Protected
+routes redirect signed-out users to Login. Student IDs come from the authenticated
+login response rather than manual UI input.
 
 ## Setup
 

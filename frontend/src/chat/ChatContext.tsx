@@ -4,7 +4,7 @@ import {
   useState,
 } from 'react'
 import type { ReactNode } from 'react'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth } from '../auth/useAuth'
 import {
   ChatContextInstance,
   initialMessages,

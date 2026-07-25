@@ -7,7 +7,8 @@ import unittest
 from typing import Any
 from unittest.mock import patch
 
-from app.auth.jwt_utils import decode_token
+from app.auth.jwt_utils import TokenInvalidError, decode_token
+from app.auth.server_boot import override_server_boot_id
 from app.services.auth_service import GENERIC_LOGIN_ERROR, AuthService
 
 TEST_SECRET = "test-secret-that-is-long-enough-to-avoid-warnings"
@@ -224,6 +225,27 @@ class AuthServiceLoginTests(unittest.TestCase):
         decoded = decode_token(body["token"])
         self.assertEqual(decoded["student_id"], 100)
         self.assertEqual(body["user"]["student_id"], 100)
+
+    def test_new_login_after_backend_restart_issues_a_valid_new_token(self) -> None:
+        with override_server_boot_id("boot-before-restart"):
+            old_body, old_status = self.service.login(
+                {"email": "ada@example.com", "password": KNOWN_PASSWORD}
+            )
+        self.assertEqual(old_status, 200)
+
+        with override_server_boot_id("boot-after-restart"):
+            with self.assertRaises(TokenInvalidError):
+                decode_token(old_body["token"])
+
+            new_body, new_status = self.service.login(
+                {"email": "ada@example.com", "password": KNOWN_PASSWORD}
+            )
+            decoded = decode_token(new_body["token"])
+
+        self.assertEqual(new_status, 200)
+        self.assertEqual(decoded["server_boot_id"], "boot-after-restart")
+        self.assertEqual(decoded["role"], "student")
+        self.assertEqual(decoded["student_id"], 100)
 
 
 if __name__ == "__main__":
