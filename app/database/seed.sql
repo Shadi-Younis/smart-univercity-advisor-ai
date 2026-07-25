@@ -1,18 +1,18 @@
 INSERT INTO users (name, email, password_hash, role)
 VALUES
-('Admin User', 'admin@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'admin'),
-('Academic Advisor', 'advisor@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'advisor'),
-('Senior Advisor', 'senior.advisor@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'advisor'),
-('Adam Cohen', 'adam@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student'),
-('Sara Levi', 'sara@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student'),
-('Noa Mizrahi', 'noa@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student'),
-('Daniel Peretz', 'daniel@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student'),
-('Maya Rosen', 'maya.student@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student'),
-('Omer Hadad', 'omer@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student'),
-('Lian Bar', 'lian@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student'),
-('Yaron Shalev', 'yaron@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student'),
-('Tamar Azulay', 'tamar@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student'),
-('Eitan Mor', 'eitan@example.com', '$2b$12$GxQqY18zWbYkNqO8qH7u/.bqLmVoeI6gqgSAq2m6R5j0I6byQpJ8K', 'student');
+('Admin User', 'admin@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'admin'),
+('Academic Advisor', 'advisor@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'advisor'),
+('Senior Advisor', 'senior.advisor@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'advisor'),
+('Adam Cohen', 'adam@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student'),
+('Sara Levi', 'sara@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student'),
+('Noa Mizrahi', 'noa@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student'),
+('Daniel Peretz', 'daniel@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student'),
+('Maya Rosen', 'maya.student@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student'),
+('Omer Hadad', 'omer@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student'),
+('Lian Bar', 'lian@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student'),
+('Yaron Shalev', 'yaron@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student'),
+('Tamar Azulay', 'tamar@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student'),
+('Eitan Mor', 'eitan@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'student');
 
 INSERT INTO instructors (name, email, department, rating)
 VALUES
