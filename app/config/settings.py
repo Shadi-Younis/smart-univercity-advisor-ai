@@ -6,6 +6,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+MIN_JWT_SECRET_LENGTH = 32
+
 
 def get_database_url() -> str:
     database_url = os.getenv("DATABASE_URL", "").strip()
@@ -53,5 +55,14 @@ def get_jwt_secret() -> str:
     placeholders = {"change_me", "changeme", "your_jwt_secret_here", "secret"}
     if jwt_secret.lower() in placeholders:
         raise RuntimeError("JWT_SECRET environment variable contains a placeholder")
+
+    # HS256 derives a SHA-256 HMAC key from this secret, so anything shorter
+    # than the 32-byte digest size weakens the signature. PyJWT warns about it
+    # on every encode and decode; rejecting it here fails loudly at startup
+    # instead of leaking a warning into the logs on every request.
+    if len(jwt_secret) < MIN_JWT_SECRET_LENGTH:
+        raise RuntimeError(
+            f"JWT_SECRET must be at least {MIN_JWT_SECRET_LENGTH} characters"
+        )
 
     return jwt_secret
