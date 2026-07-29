@@ -8,16 +8,21 @@ source text.
 
 from __future__ import annotations
 
+import os
 import unittest
 
 from flask import Blueprint, abort
 
-from app.main import create_app
+# app.main builds a module-level app on import. Defer pool initialization so
+# importing it here never reaches for PostgreSQL.
+os.environ.setdefault("ADVISOR_DEFER_POOL_INIT", "1")
+
+from app.main import create_app  # noqa: E402
 
 
 def build_client():
     """A real app plus a blueprint that raises errors on demand."""
-    app = create_app()
+    app = create_app(initialize_pool=False)
 
     probe = Blueprint("probe", __name__)
 
