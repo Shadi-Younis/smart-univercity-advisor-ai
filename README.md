@@ -81,9 +81,10 @@ tables:
 | `enrollments` | Planned, active, completed, or dropped course attempts |
 | `grades` | Official grade and pass result for an enrollment |
 
-The schema has seven foreign keys. It enforces valid roles, course difficulty,
-enrollment status, numeric ranges, unique prerequisite pairs, and one enrollment
-per `(student_id, course_id, semester)`.
+The schema declares 12 CHECK constraints (each named `chk_*`), 8 UNIQUE, 7 FOREIGN
+KEY, and 7 PRIMARY KEY constraints. Together they enforce valid roles, course
+difficulty, enrollment status, numeric ranges, unique prerequisite pairs, and one
+enrollment per `(student_id, course_id, semester)`.
 
 GPA uses a 0-100 scale and is the rounded arithmetic mean of grades on completed
 enrollments, including failed attempts. A grade of 60 is passing. When no graded
@@ -109,6 +110,11 @@ prerequisites.
 | S2026005 | CS102 | planned | CS101 | 60 | not completed |
 | S2026007 | CS202 | planned | CS201 | 60 | 58 |
 | S2026008 | CS301 | active | CS202 | 70 | 69 |
+
+These rows were kept rather than corrected. Correcting the grades would have
+changed the stored GPA of `S2026002`, `S2026007`, and `S2026008`, contradicting
+the GPA figures published under Seed accounts, and the violations are what makes
+risk-analysis detection demonstrable on seed data.
 
 ## Authentication and authorization
 

@@ -30,7 +30,13 @@ def init_connection_pool(minconn: int = 1, maxconn: int = 10) -> None:
 
 @contextmanager
 def get_connection() -> Iterator[Any]:
-    """Provide a pooled database connection for repository methods."""
+    """Provide a pooled database connection for repository methods.
+
+    The lazy rebuild below is deliberate and load-bearing, not a fallback that
+    startup initialization made redundant. `PostgreSQLRegressionTests` closes the
+    pool in `setUpClass` and then relies on the next `get_connection()` to build a
+    fresh one, so every test in that class depends on this branch.
+    """
     global _pool
     if _pool is None:
         init_connection_pool()
