@@ -6,6 +6,7 @@ from app.repositories.course_repository import CourseRepository
 from app.repositories.enrollment_repository import EnrollmentRepository
 from app.repositories.student_repository import StudentRepository
 from app.repositories.user_repository import UserRepository
+from app.services.academic_rules import find_unsatisfied_prerequisites
 
 
 class StudentService:
@@ -118,8 +119,10 @@ class StudentService:
             if course["id"] in passed_course_ids or course["id"] in active_course_ids:
                 continue
 
-            prerequisites = self.course_repository.get_prerequisites(course["id"])
-            if not self._get_missing_prerequisites(
+            prerequisites = self.course_repository.find_prerequisites_by_course_id(
+                course["id"]
+            )
+            if not find_unsatisfied_prerequisites(
                 prerequisites, completed_grades_by_course_id
             ):
                 available_courses.append(
@@ -329,8 +332,10 @@ class StudentService:
             elif statuses.get(course_id) == "planned":
                 eligibility_reasons.append(f"{course['code']} is already planned.")
 
-            prerequisites = self.course_repository.get_prerequisites(course_id)
-            missing = self._get_missing_prerequisites(prerequisites, passed_grades)
+            prerequisites = self.course_repository.find_prerequisites_by_course_id(
+                course_id
+            )
+            missing = find_unsatisfied_prerequisites(prerequisites, passed_grades)
             if missing:
                 codes = ", ".join(prerequisite["code"] for prerequisite in missing)
                 eligibility_reasons.append(
@@ -445,24 +450,6 @@ class StudentService:
 
         score += max(0, 10 - course["credits"])
         return score
-
-    def _get_missing_prerequisites(
-        self,
-        prerequisites: list[dict[str, Any]],
-        completed_grades_by_course_id: dict[int, Any],
-    ) -> list[dict[str, Any]]:
-        return [
-            prerequisite
-            for prerequisite in prerequisites
-            if completed_grades_by_course_id.get(
-                prerequisite["prerequisite_course_id"]
-            )
-            is None
-            or completed_grades_by_course_id[
-                prerequisite["prerequisite_course_id"]
-            ]
-            < prerequisite["minimum_grade"]
-        ]
 
     @staticmethod
     def _to_float(value: Any) -> float:

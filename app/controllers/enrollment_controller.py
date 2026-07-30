@@ -1,9 +1,8 @@
 from flask import Blueprint, g, jsonify, request
 
+from app.auth.authorization import STAFF_ROLES
 from app.auth.decorators import require_auth
 from app.services.enrollment_service import EnrollmentService
-
-STAFF_ROLES = ("advisor", "admin")
 
 
 class EnrollmentController:

@@ -36,14 +36,20 @@ class FakeCourseRepository:
     def get_all_courses(self):
         return [dict(c) for c in self.courses]
 
-    def get_prerequisites(self, course_id):
-        if course_id == 2:
-            return [{"prerequisite_course_id": 1, "minimum_grade": Decimal("60"),
-                     "code": "CS101"}]
-        return []
-
     def find_prerequisites_by_course_id(self, course_id):
-        return self.get_prerequisites(course_id)
+        # Mirrors the real query's columns exactly. An earlier version of this
+        # fake omitted "name" and invented a "code" the other prerequisite
+        # query never selected, which hid a KeyError in analyze_risk.
+        if course_id == 2:
+            return [
+                {
+                    "prerequisite_course_id": 1,
+                    "code": "CS101",
+                    "name": "Intro",
+                    "minimum_grade": Decimal("60"),
+                }
+            ]
+        return []
 
 
 class FakeEnrollmentRepository:

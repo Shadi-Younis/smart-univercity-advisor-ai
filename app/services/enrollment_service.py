@@ -4,6 +4,7 @@ from typing import Any
 from app.repositories.course_repository import CourseRepository
 from app.repositories.enrollment_repository import EnrollmentRepository
 from app.repositories.student_repository import StudentRepository
+from app.services.academic_rules import find_unsatisfied_prerequisites
 
 
 class EnrollmentService:
@@ -180,24 +181,22 @@ class EnrollmentService:
             course["course_id"]: course["grade"] for course in completed_courses
         }
 
-        missing_prerequisites = []
-        for prerequisite in prerequisites:
-            grade = completed_grades_by_course_id.get(
-                prerequisite["prerequisite_course_id"]
-            )
-            if grade is None or grade < prerequisite["minimum_grade"]:
-                missing_prerequisites.append(
-                    {
-                        "id": prerequisite["prerequisite_course_id"],
-                        "code": prerequisite["code"],
-                        "name": prerequisite["name"],
-                        "minimum_grade": self._to_number(
-                            prerequisite["minimum_grade"]
-                        ),
-                    }
-                )
+        # The rule itself is shared with StudentService; only the response
+        # projection below belongs to this endpoint.
+        unsatisfied = find_unsatisfied_prerequisites(
+            prerequisites,
+            completed_grades_by_course_id,
+        )
 
-        return missing_prerequisites
+        return [
+            {
+                "id": prerequisite["prerequisite_course_id"],
+                "code": prerequisite["code"],
+                "name": prerequisite["name"],
+                "minimum_grade": self._to_number(prerequisite["minimum_grade"]),
+            }
+            for prerequisite in unsatisfied
+        ]
 
     @staticmethod
     def _to_number(value: Any) -> Any:

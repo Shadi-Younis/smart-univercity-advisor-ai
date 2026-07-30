@@ -4,30 +4,6 @@ from app.database.connection import get_connection
 
 
 class StudentRepository:
-    def create_for_user(self, user_id: int) -> dict[str, Any]:
-        """Create the default academic profile for a newly registered user."""
-        student_number = f"S{user_id:07d}"
-        with get_connection() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    INSERT INTO students (
-                        user_id,
-                        student_number,
-                        department,
-                        year_level,
-                        max_weekly_credits
-                    )
-                    VALUES (%s, %s, 'Undeclared', 1, 20)
-                    RETURNING id, user_id, student_number, department,
-                              year_level, current_gpa, max_weekly_credits
-                    """,
-                    (user_id, student_number),
-                )
-                row = cursor.fetchone()
-
-        return dict(row)
-
     def find_by_id(self, student_id: int) -> dict[str, Any] | None:
         with get_connection() as connection:
             with connection.cursor() as cursor:
