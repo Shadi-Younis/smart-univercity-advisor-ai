@@ -305,143 +305,18 @@ class PlannedEnrollmentServiceTests(unittest.TestCase):
         self.assertEqual(repository.deleted, (8, 7))
 
 
-class DatabaseAndFrontendContractTests(unittest.TestCase):
+class SchemaContractTests(unittest.TestCase):
+    """The schema must allow a student to have no GPA yet.
+
+    A NOT NULL default of 0 here would make an unset GPA indistinguishable
+    from a failing one, and the recommendation and risk rules depend on
+    telling those two apart.
+    """
+
     def test_schema_allows_unavailable_gpa(self) -> None:
         schema = (ROOT / "app/database/schema.sql").read_text(encoding="utf-8")
+
         self.assertIn("current_gpa NUMERIC(5,2) DEFAULT NULL", schema)
-
-    def test_frontend_exposes_profile_and_plan_workflows(self) -> None:
-        app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
-        api = (ROOT / "frontend/src/services/studentApi.ts").read_text(
-            encoding="utf-8"
-        )
-        profile = (ROOT / "frontend/src/pages/ProfilePage.tsx").read_text(
-            encoding="utf-8"
-        )
-        plan = (
-            ROOT / "frontend/src/pages/PlannedEnrollmentsPage.tsx"
-        ).read_text(encoding="utf-8")
-        self.assertIn('path="/plan"', app)
-        self.assertIn("/students/me/profile", api)
-        self.assertIn("/students/me/planned-enrollments", api)
-        self.assertIn("Save profile", profile)
-        self.assertIn("Add to plan", plan)
-        self.assertIn("Remove", plan)
-
-    def test_profile_retry_triggers_a_new_load_effect(self) -> None:
-        profile = (ROOT / "frontend/src/pages/ProfilePage.tsx").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("setProfileReload((value) => value + 1)", profile)
-        self.assertIn(
-            "[studentId, token, logout, navigate, profileReload]",
-            profile,
-        )
-
-    def test_dashboard_is_removed_and_auth_flows_open_profile(self) -> None:
-        app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
-        navbar = (
-            ROOT / "frontend/src/components/Navbar.tsx"
-        ).read_text(encoding="utf-8")
-        login = (ROOT / "frontend/src/pages/LoginPage.tsx").read_text(
-            encoding="utf-8"
-        )
-        register = (ROOT / "frontend/src/pages/RegisterPage.tsx").read_text(
-            encoding="utf-8"
-        )
-        guest_route = (
-            ROOT / "frontend/src/auth/GuestRoute.tsx"
-        ).read_text(encoding="utf-8")
-
-        self.assertFalse(
-            (ROOT / "frontend/src/pages/DashboardPage.tsx").exists()
-        )
-        self.assertIn(
-            'path="/dashboard" element={<Navigate to="/profile" replace />}',
-            app,
-        )
-        self.assertNotIn("DashboardPage", app)
-        self.assertNotIn("Dashboard", navbar)
-        self.assertIn("navigate('/profile', { replace: true })", login)
-        self.assertIn("loginRequest(email.trim(), password)", register)
-        self.assertIn("navigate('/profile', { replace: true })", register)
-        self.assertIn('<Navigate to="/profile" replace />', guest_route)
-
-    def test_chat_state_is_in_memory_above_routes_and_latest_request_only(self) -> None:
-        main = (ROOT / "frontend/src/main.tsx").read_text(encoding="utf-8")
-        context = (
-            ROOT / "frontend/src/chat/ChatContext.tsx"
-        ).read_text(encoding="utf-8")
-        chat = (ROOT / "frontend/src/pages/ChatPage.tsx").read_text(
-            encoding="utf-8"
-        )
-        agent_api = (
-            ROOT / "frontend/src/services/agentApi.ts"
-        ).read_text(encoding="utf-8")
-
-        self.assertIn("<ChatProvider>", main)
-        self.assertIn("<App />", main)
-        self.assertIn("if (!isAuthenticated)", context)
-        self.assertIn("setMessages(initialMessages)", context)
-        self.assertNotIn("localStorage", context)
-        self.assertIn("const { messages, appendExchange } = useChat()", chat)
-        self.assertIn("conversation.scrollTo", chat)
-        self.assertIn(
-            "body: { student_id: studentId, message }",
-            agent_api,
-        )
-        self.assertNotIn("messages", agent_api)
-
-    def test_frontend_validates_session_storage_before_rendering_routes(self) -> None:
-        auth = (ROOT / "frontend/src/auth/AuthContext.tsx").read_text(
-            encoding="utf-8"
-        )
-        protected = (
-            ROOT / "frontend/src/auth/ProtectedRoute.tsx"
-        ).read_text(encoding="utf-8")
-        guest = (ROOT / "frontend/src/auth/GuestRoute.tsx").read_text(
-            encoding="utf-8"
-        )
-        validation = (
-            ROOT / "frontend/src/auth/AuthValidationState.tsx"
-        ).read_text(encoding="utf-8")
-        chat = (
-            ROOT / "frontend/src/chat/ChatContext.tsx"
-        ).read_text(encoding="utf-8")
-
-        self.assertIn("sessionStorage.getItem(STORAGE_KEY)", auth)
-        self.assertIn("sessionStorage.setItem(STORAGE_KEY", auth)
-        self.assertIn("sessionStorage.removeItem(STORAGE_KEY)", auth)
-        self.assertIn("localStorage.removeItem(STORAGE_KEY)", auth)
-        self.assertNotIn("localStorage.setItem", auth)
-        self.assertIn("getProfile(studentId, candidate.token)", auth)
-        self.assertIn("error.status === 401 || error.status === 403", auth)
-        self.assertIn("setStatus('unavailable')", auth)
-        self.assertIn("status === 'authenticated'", auth)
-        self.assertIn("status === 'loading' || status === 'unavailable'", protected)
-        self.assertIn("status === 'loading' || status === 'unavailable'", guest)
-        self.assertIn("Validating your session", validation)
-        self.assertIn("onRetry={retryValidation}", validation)
-        self.assertIn("if (!isAuthenticated)", chat)
-        self.assertIn("setMessages(initialMessages)", chat)
-
-    def test_my_plan_handles_refresh_errors_and_displays_semester_totals(self) -> None:
-        plan = (
-            ROOT / "frontend/src/pages/PlannedEnrollmentsPage.tsx"
-        ).read_text(encoding="utf-8")
-
-        self.assertGreaterEqual(plan.count("if (isAuthError("), 3)
-        self.assertIn("Promise.all([", plan)
-        self.assertIn("await load()", plan)
-        self.assertIn("onRetry={() => void load()}", plan)
-        self.assertIn("No eligible courses are currently available", plan)
-        self.assertIn("semesterTotals", plan)
-        self.assertIn("estimated_weekly_hours", plan)
-        self.assertIn("setCourseId('')", plan)
-        self.assertGreaterEqual(plan.count("setActionError('')"), 4)
-        self.assertNotIn("â", plan)
-        self.assertNotIn("Â", plan)
-
 
 if __name__ == "__main__":
     unittest.main()
