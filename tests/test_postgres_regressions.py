@@ -111,6 +111,46 @@ class PostgreSQLRegressionTests(unittest.TestCase):
         courses = CourseRepository().get_all_courses()
         return next(course["id"] for course in courses if course["code"] == code)
 
+    def test_risk_analysis_names_unmet_prerequisites_against_real_sql(self) -> None:
+        """Regression: analyze_risk raised KeyError('code') on real rows.
+
+        It read the prerequisite query that selected only prerequisite_course_id
+        and minimum_grade, then formatted prerequisite["code"]. Unit tests
+        passed because the fake repository returned a "code" the SQL never
+        produced, so only a real query catches this. A freshly registered
+        student has no passed courses, so every prerequisite is unmet.
+        """
+        student_id = self.register_student("risk-prereq")
+
+        body, status = StudentService().analyze_risk(
+            student_id,
+            {"course_ids": [self.course_id("CS202")]},
+        )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body["risk_level"], "High")
+        self.assertTrue(
+            any(
+                "missing prerequisites" in reason and "CS201" in reason
+                for reason in body["reasons"]
+            ),
+            f"expected an unmet-prerequisite reason naming CS201, got {body['reasons']}",
+        )
+
+    def test_prerequisite_query_returns_every_column_its_consumers_read(
+        self,
+    ) -> None:
+        """The single prerequisite query must satisfy both projections."""
+        rows = CourseRepository().find_prerequisites_by_course_id(
+            self.course_id("CS202")
+        )
+
+        self.assertTrue(rows)
+        for row in rows:
+            for column in ("prerequisite_course_id", "code", "name", "minimum_grade"):
+                with self.subTest(column=column):
+                    self.assertIn(column, row)
+
     def test_all_student_scoped_ai_tools_reject_cross_student_access(self) -> None:
         current_student_id = self.register_student("agent-current")
         other_student_id = self.register_student("agent-other")

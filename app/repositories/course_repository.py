@@ -121,19 +121,3 @@ class CourseRepository:
 
         return [dict(row) for row in rows]
 
-    def get_prerequisites(self, course_id: int) -> list[dict[str, Any]]:
-        with get_connection() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT
-                        prerequisite_course_id,
-                        minimum_grade
-                    FROM course_prerequisites
-                    WHERE course_id = %s
-                    """,
-                    (course_id,),
-                )
-                rows = cursor.fetchall()
-
-        return [dict(row) for row in rows]

@@ -186,7 +186,7 @@ class CourseRepository:
             }
         ]
 
-    def get_prerequisites(self, course_id):
+    def find_prerequisites_by_course_id(self, course_id):
         return []
 
     def find_by_id(self, course_id):
