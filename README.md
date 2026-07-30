@@ -249,6 +249,23 @@ Course catalog routes are public.
 |---|---|---|
 | `POST` | `/agent/query` | Authenticated Gemini advising request |
 
+### Required request fields
+
+The frontend fills these in, but they matter when calling the API directly.
+Four endpoints reject a request that omits a required field, with a `400` naming
+the field:
+
+| Endpoint | Required JSON |
+|---|---|
+| `POST /auth/login` | `{"email": ..., "password": ...}` |
+| `POST /agent/query` | `{"student_id": 1, "message": "..."}` — the field is `message`, not `query` |
+| `POST /students/<id>/risk-analysis` | `{"course_ids": [3]}` — course IDs, not course codes |
+| `POST /students/me/planned-enrollments` | `{"course_id": 9, "semester": "2026B"}` |
+
+`POST /students/<id>/course-recommendations` and
+`POST /students/<id>/semester-plan` accept `{}` and fall back to defaults;
+the latter reads `max_credits` and `preferred_difficulty`.
+
 ## Error responses
 
 Every error the API returns is JSON, using the same shape the services already
@@ -352,7 +369,11 @@ Copy-Item .env.example .env
 Then fill in the two values the template cannot supply for you.
 
 `GEMINI_API_KEY` comes from [Google AI Studio](https://aistudio.google.com/apikey):
-sign in, click **Create API key**, and paste the value.
+sign in, click **Create API key**, and paste the value. It is required for
+`POST /agent/query` and for the AI Advisor page: there is no offline fallback,
+and leaving the placeholder in place makes that endpoint return
+`502 {"error": "Gemini request failed"}`. Every other page — login, profile,
+courses, risk analysis, and My Plan — works without a key.
 
 `JWT_SECRET` must be at least 32 characters or the application refuses to start.
 Generate one and paste it over the placeholder:
@@ -360,6 +381,11 @@ Generate one and paste it over the placeholder:
 ```sh
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
+
+Fill these in before starting the stack. If you edit `.env` after the containers
+are already running, re-run `docker compose up -d`: Compose reads `.env` when it
+creates a container, so `docker compose restart` restarts the old process with
+the old values and the change appears to have no effect.
 
 Never commit `.env`; it is already listed in `.gitignore`.
 
@@ -473,9 +499,21 @@ Flask on port 5000.
 
 ### Run tests
 
-The full suite is 242 tests. Reaching all of them with no skips needs a running
-database, because the PostgreSQL regressions skip themselves without one. Start
-the stack first with `docker compose up -d --build`, then:
+The full suite is 242 tests. It runs on the host, not inside the container, so
+the Python dependencies must be installed first even if you have only ever used
+the Docker path:
+
+```sh
+python -m pip install -r requirements.txt
+```
+
+Without this, `unittest` collects a fraction of the suite and reports import
+errors such as `ModuleNotFoundError: No module named 'flask'` rather than a
+missing-dependency message.
+
+Reaching all 242 with no skips also needs a running database, because the
+PostgreSQL regressions skip themselves without one. Start the stack first with
+`docker compose up -d --build`, then:
 
 ```powershell
 $env:RUN_POSTGRES_TESTS = "1"
