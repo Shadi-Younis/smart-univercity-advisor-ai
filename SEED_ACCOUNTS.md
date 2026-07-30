@@ -90,7 +90,21 @@ demonstrable.
 
 ---
 
-## Section 3 — paste under `### Run tests`
+## Section 3 — ⚠️ متجاوَز، لا تنسخه
+
+> **المشكلة التي يصفها هذا القسم صارت محلولة — لا تنقله إلى README.**
+>
+> صار المنفذ المنشور **5434** في `docker-compose.yml`، فلم يعد المضيف يحجب
+> الحاوية. عبارة "Compose publishes the container on `5432`" أدناه صارت **خطأ**،
+> وكذلك `localhost:5432` في الفقرة التالية.
+>
+> ما بقي مفيداً منه نُقل بالفعل إلى README تحت `### Run tests`: أمر تشغيل
+> الاختبارات داخل شبكة Compose، وفحص مالك المنفذ عند ظهور
+> `password authentication failed`. الخيار الثاني أدناه (`Stop-Service
+> postgresql-x64-16`) **لم يُنقل عمداً** لأنه يوقف خدمة قد تخص مشروعاً آخر،
+> ولم تعد هناك حاجة إليه.
+>
+> النص أدناه محفوظ كسجل للمشكلة الأصلية فقط.
 
 Add this immediately after the "Docker-backed PostgreSQL regressions" block, whose
 `POSTGRES_TEST_DATABASE_URL` points at `localhost:5432` and is exactly the command
