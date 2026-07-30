@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+# A standard library logger rather than flask.current_app.logger: the service
+# layer stays framework-agnostic, and the record still reaches the same stderr
+# stream the web server collects.
+logger = logging.getLogger(__name__)
 
 MAX_TOOL_LOOP_STEPS = 6
 
@@ -93,6 +99,17 @@ class AgentService:
                     system_instruction=system_instruction,
                 )
             except Exception:
+                # The client gets a generic 502 on purpose, so the real cause
+                # has to be recorded here or it is lost entirely. Diagnosing a
+                # revoked API key previously meant running Python by hand
+                # inside the container to recover the provider's message.
+                # Nothing is re-raised, so the central handler in app.main
+                # never sees this and cannot log it a second time.
+                logger.exception(
+                    "Gemini request failed for student_id=%s after tools=%s",
+                    student_id,
+                    tools_used or "none",
+                )
                 return {
                     "error": "Gemini request failed",
                     "tools_used": tools_used,

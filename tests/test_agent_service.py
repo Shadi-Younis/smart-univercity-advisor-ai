@@ -384,11 +384,40 @@ class AgentServiceLoopTests(unittest.TestCase):
             tool_manager=ToolManager([FakeTool("noop")]),
         )
 
-        body, status = service.handle_query({"student_id": 1, "message": "hi"})
+        with self.assertLogs("app.services.agent_service", level="ERROR"):
+            body, status = service.handle_query({"student_id": 1, "message": "hi"})
 
         self.assertEqual(status, 502)
         self.assertEqual(body["error"], "Gemini request failed")
         self.assertEqual(body["tools_used"], [])
+
+    def test_gemini_failure_is_logged_but_never_sent_to_the_client(self) -> None:
+        """The provider's real message must reach the log and only the log.
+
+        A revoked key previously produced a bare 502 with the cause discarded,
+        which meant diagnosing it required running code inside the container.
+        """
+        gemini_client = FakeGeminiClient(
+            error=RuntimeError("403 PERMISSION_DENIED: API key was reported as leaked")
+        )
+        service = AgentService(
+            gemini_client=gemini_client,
+            tool_manager=ToolManager([FakeTool("noop")]),
+        )
+
+        with self.assertLogs("app.services.agent_service", level="ERROR") as captured:
+            body, status = service.handle_query({"student_id": 7, "message": "hi"})
+
+        logged = "\n".join(captured.output)
+        self.assertIn("PERMISSION_DENIED", logged)
+        self.assertIn("student_id=7", logged)
+        self.assertIn("Traceback", logged)
+
+        self.assertEqual(status, 502)
+        self.assertEqual(body["error"], "Gemini request failed")
+        for leaked in ("PERMISSION_DENIED", "leaked", "Traceback", "RuntimeError"):
+            with self.subTest(leaked=leaked):
+                self.assertNotIn(leaked, str(body))
 
     def test_empty_final_text_returns_clean_502(self) -> None:
         gemini_client = FakeGeminiClient(
