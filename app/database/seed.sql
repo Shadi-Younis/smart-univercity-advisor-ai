@@ -1,3 +1,7 @@
+-- Demo data for evaluation only -- not for any deployed environment.
+-- All 13 seed users deliberately share one bcrypt hash of a single shared
+-- password, so a reviewer can sign in as any role without extra setup.
+-- The plaintext password and a per-account guide live in the README.
 INSERT INTO users (name, email, password_hash, role)
 VALUES
 ('Admin User', 'admin@example.com', '$2b$12$SHzHzBVYT6g7Qf4pyXcIw.3iLZofRqN5oiM4D7o4P8bCaGIBtqCyC', 'admin'),
@@ -82,6 +86,9 @@ VALUES
 ((SELECT id FROM students WHERE student_number = 'S2026001'), (SELECT id FROM courses WHERE code = 'CS302'), '2026A', 'active'),
 ((SELECT id FROM students WHERE student_number = 'S2026002'), (SELECT id FROM courses WHERE code = 'CS101'), '2025A', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026002'), (SELECT id FROM courses WHERE code = 'CS102'), '2025B', 'completed'),
+-- Intentional prerequisite violation: CS201 requires CS102 >= 60, actual 55.
+-- Seeded directly to bypass enrollment_service validation so that
+-- analyze_risk can be demonstrated detecting an ineligible enrollment.
 ((SELECT id FROM students WHERE student_number = 'S2026002'), (SELECT id FROM courses WHERE code = 'CS201'), '2026A', 'active'),
 ((SELECT id FROM students WHERE student_number = 'S2026003'), (SELECT id FROM courses WHERE code = 'CS101'), '2025A', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026003'), (SELECT id FROM courses WHERE code = 'CS102'), '2025B', 'completed'),
@@ -95,6 +102,9 @@ VALUES
 ((SELECT id FROM students WHERE student_number = 'S2026004'), (SELECT id FROM courses WHERE code = 'CS303'), '2025B', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026004'), (SELECT id FROM courses WHERE code = 'CS308'), '2026A', 'active'),
 ((SELECT id FROM students WHERE student_number = 'S2026005'), (SELECT id FROM courses WHERE code = 'CS101'), '2026A', 'active'),
+-- Intentional prerequisite violation: CS102 requires CS101, which is still
+-- active (not completed) for this student. Kept so analyze_risk can be
+-- demonstrated flagging a planned course whose prerequisite is unfinished.
 ((SELECT id FROM students WHERE student_number = 'S2026005'), (SELECT id FROM courses WHERE code = 'CS102'), '2026B', 'planned'),
 ((SELECT id FROM students WHERE student_number = 'S2026006'), (SELECT id FROM courses WHERE code = 'CS101'), '2023A', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026006'), (SELECT id FROM courses WHERE code = 'CS102'), '2023B', 'completed'),
@@ -107,11 +117,16 @@ VALUES
 ((SELECT id FROM students WHERE student_number = 'S2026007'), (SELECT id FROM courses WHERE code = 'CS101'), '2025A', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026007'), (SELECT id FROM courses WHERE code = 'CS102'), '2025B', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026007'), (SELECT id FROM courses WHERE code = 'CS201'), '2026A', 'completed'),
+-- Intentional prerequisite violation: CS202 requires CS201 >= 60, actual 58.
+-- Kept so analyze_risk can be demonstrated on a retake candidate.
 ((SELECT id FROM students WHERE student_number = 'S2026007'), (SELECT id FROM courses WHERE code = 'CS202'), '2026B', 'planned'),
 ((SELECT id FROM students WHERE student_number = 'S2026008'), (SELECT id FROM courses WHERE code = 'CS101'), '2024A', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026008'), (SELECT id FROM courses WHERE code = 'CS102'), '2024B', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026008'), (SELECT id FROM courses WHERE code = 'CS201'), '2025A', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026008'), (SELECT id FROM courses WHERE code = 'CS202'), '2025B', 'completed'),
+-- Intentional prerequisite violation: CS301 requires CS202 >= 70, actual 69.
+-- A deliberate near-miss, kept so analyze_risk can be demonstrated catching a
+-- borderline case that a human reviewer would plausibly overlook.
 ((SELECT id FROM students WHERE student_number = 'S2026008'), (SELECT id FROM courses WHERE code = 'CS301'), '2026A', 'active'),
 ((SELECT id FROM students WHERE student_number = 'S2026009'), (SELECT id FROM courses WHERE code = 'CS101'), '2026A', 'completed'),
 ((SELECT id FROM students WHERE student_number = 'S2026010'), (SELECT id FROM courses WHERE code = 'CS101'), '2023A', 'completed'),

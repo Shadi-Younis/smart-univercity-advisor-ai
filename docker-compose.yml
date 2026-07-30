@@ -19,8 +19,16 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-smart_university_advisor}
       POSTGRES_USER: ${POSTGRES_USER:-advisor}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-advisor_password}
+    # Published on 5434, not 5432. A locally installed PostgreSQL commonly owns
+    # 5432 and a second cluster owns 5433; the host server then answers on the
+    # published port instead of this container and rejects the Compose
+    # credentials, which surfaces as "password authentication failed for user
+    # advisor" and reads as a wrong password rather than a port clash.
+    # Only the host side moves. The container port stays 5432 and the flask
+    # service reaches it over the Compose network as db:5432 (see DATABASE_URL
+    # above), so nothing inside the stack depends on this number.
     ports:
-      - "5432:5432"
+      - "5434:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./app/database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
