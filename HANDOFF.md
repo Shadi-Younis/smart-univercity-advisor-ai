@@ -184,3 +184,25 @@ python -c "import secrets; print(secrets.token_hex(32))"
 محلياً عليه تحديث `.env` عنده بسر ≥32 محرفاً، وإلا رفض التطبيق الإقلاع** برسالة
 `JWT_SECRET must be at least 32 characters`. نسخة احتياطية من `.env` السابق محفوظة
 مؤقتاً خارج المستودع.
+
+---
+
+## المقطع 5 — قيد جديد للتوثيق: لا حد لمعدل الطلبات على ‎/agent/query
+
+أُضيف في جولة جودة الكود. يُدمج في قسم **Current limitations** في README، بالإضافة لا بالاستبدال.
+
+````markdown
+- No rate limiting on `POST /agent/query`. Every request spends real Gemini
+  quota, so any authenticated student can drain it with a simple loop. A limit
+  is deliberately not implemented in-process: gunicorn runs four workers, each
+  with its own memory, so a per-process counter would enforce roughly four
+  times the intended limit and would vary with whichever worker answered the
+  request. Enforcing one shared limit correctly needs shared state such as
+  Redis behind Flask-Limiter, which adds an infrastructure dependency the
+  project does not otherwise need. The gap is documented rather than papered
+  over with a limiter that does not actually limit.
+````
+
+**لماذا لم يُنفَّذ (مادة دفاع):** السؤال المتوقع "لماذا لا يوجد rate limiting؟" جوابه
+ليس "لم نلحق"، بل أن الحد داخل العملية غير صحيح أصلاً مع تعدد العمّال، وأن الحل
+الصحيح يستلزم حالة مشتركة. توثيق الثغرة بدقة أقوى من حدٍّ وهمي.
