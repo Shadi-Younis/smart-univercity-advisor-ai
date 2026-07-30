@@ -104,10 +104,20 @@ class JwtSecretSettingsTests(unittest.TestCase):
     def test_valid_jwt_secret_is_stripped(self) -> None:
         with patch.dict(
             os.environ,
-            {"JWT_SECRET": "  test-secret  "},
+            {"JWT_SECRET": "  test-secret-that-is-long-enough-for-hs256  "},
             clear=True,
         ):
-            self.assertEqual(get_jwt_secret(), "test-secret")
+            self.assertEqual(
+                get_jwt_secret(), "test-secret-that-is-long-enough-for-hs256"
+            )
+
+    def test_short_jwt_secret_raises_runtime_error(self) -> None:
+        with patch.dict(os.environ, {"JWT_SECRET": "too-short"}, clear=True):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "JWT_SECRET must be at least 32 characters",
+            ):
+                get_jwt_secret()
 
 
 if __name__ == "__main__":

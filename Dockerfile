@@ -11,7 +11,11 @@ RUN pip install --upgrade pip \
     && pip install -r requirements.txt
 
 COPY app ./app
+COPY gunicorn.conf.py .
 
 EXPOSE 5000
 
-CMD ["python", "-m", "flask", "--app", "app.main", "run", "--host=0.0.0.0", "--port=5000"]
+# Gunicorn instead of the Flask development server. The config file carries the
+# preload/post_fork wiring that keeps the JWT boot ID stable across workers
+# while keeping database connections on the correct side of fork().
+CMD ["gunicorn", "--config", "gunicorn.conf.py", "app.main:app"]
